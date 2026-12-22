@@ -1,5 +1,6 @@
 import * as yauzl from "yauzl";
 import * as sax from "sax";
+import { FmuImage, MAX_IMAGES, pickImageEntries, toImage } from "./images";
 
 export interface Variable {
   name: string;
@@ -57,6 +58,7 @@ export interface FmuData {
   defaultExperiment?: Record<string, string>;
   unitDefinitions: UnitDefinition[];
   zipEntries: string[];
+  images: FmuImage[];
 }
 
 // FMI 3.0 variable type element names
@@ -109,6 +111,11 @@ export async function parseFmu(filePath: string): Promise<FmuData> {
 
   data.platforms = Array.from(platformDirs).sort();
   data.zipEntries = entries.filter((e) => e !== "modelDescription.xml");
+
+  for (const entry of pickImageEntries(entries).slice(0, MAX_IMAGES)) {
+    const image = toImage(entry, (await extractFile(filePath, entry)) ?? Buffer.alloc(0));
+    if (image) data.images.push(image);
+  }
   return data;
 }
 
@@ -167,6 +174,7 @@ function parseModelDescription(xml: string): FmuData {
     typeDefinitions: [],
     unitDefinitions: [],
     zipEntries: [],
+    images: [],
   };
 
   const parser = sax.parser(true, { trim: true });
