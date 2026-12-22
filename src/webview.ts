@@ -201,7 +201,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   h3 { font-size: 0.95em; margin-bottom: 4px; font-weight: 600; }
   .header { margin-bottom: 20px; }
   .header-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .header-actions { margin-left: auto; display: flex; gap: 8px; }
+  .header-actions { margin-left: auto; display: flex; flex-direction: column; gap: 6px; }
   .sim-btn {
     padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
     background: var(--vscode-button-background); color: var(--vscode-button-foreground);
