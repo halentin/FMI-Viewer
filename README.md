@@ -25,7 +25,7 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
 
   ![Simulation panel](images/simulation.png)
 
-- **Images** — shows every PNG, SVG and JPEG in the FMU archive, including a PNG and an SVG of the same name. A drop-down filters by group: *Documentation* (`documentation/`), *Icon* (`terminalsAndIcons/`, FMI 2.0 `model.png`) and *Other* (images anywhere else). Images are rendered as plain `<img>` elements, so an SVG cannot run scripts; files over 2 MB are skipped and at most 100 images are loaded
+- **Images** — shows every image in the FMU archive (PNG, SVG, JPEG, GIF, WebP, BMP, ICO), including a PNG and an SVG of the same name. A drop-down filters by group: *Documentation* (`documentation/`), *Icon* (`terminalsAndIcons/`, FMI 2.0 `model.png`) and *Other* (images anywhere else). Images are rendered as plain `<img>` elements, so an SVG cannot run scripts; files over 2 MB are skipped and at most 100 images are loaded
 - **Contents tree** — ASCII folder tree of the FMU archive contents
 - **Theme integration** — follows your VS Code color theme
 
@@ -65,6 +65,8 @@ Tests download the [Reference FMUs](https://github.com/modelica/Reference-FMUs) 
 ```sh
 npm test
 ```
+
+`test/fmus/ExampleImages.fmu` is a minimal FMU without binaries that carries the example images from `test/images/` (PNG, JPG, JPEG, GIF, SVG) in the Documentation, Icon and Other groups, to try the image section: `code --extensionDevelopmentPath=. test/fmus/ExampleImages.fmu`. Rebuild it with `node test/make-example-fmu.js`.
 
 The simulation script `python/simulate.py` has its own tests. They need `fmpy` in the Python used and the Reference FMUs from `npm test`; otherwise they are skipped:
 

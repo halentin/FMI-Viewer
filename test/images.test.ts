@@ -7,7 +7,7 @@ import { MAX_IMAGE_BYTES, imageGroup, pickImageEntries, toImage } from "../src/i
 const FIXTURES = path.join(__dirname, "..", "test", "fixtures");
 
 describe("pickImageEntries", () => {
-  it("takes every png/svg/jpg/jpeg file of the archive, wherever it is", () => {
+  it("takes every image file (png, svg, jpg, jpeg, gif, webp, bmp, ico) of the archive, wherever it is", () => {
     const entries = [
       "modelDescription.xml",
       "model.png",
@@ -18,12 +18,20 @@ describe("pickImageEntries", () => {
       "sources/logo.png",
       "binaries/x86_64-linux/a.png",
       "resources/b.jpeg",
+      "resources/c.gif",
+      "resources/d.webp",
+      "resources/e.bmp",
+      "resources/f.ico",
     ];
     assert.deepEqual(pickImageEntries(entries), [
       "binaries/x86_64-linux/a.png",
       "documentation/result.svg",
       "model.png",
       "resources/b.jpeg",
+      "resources/c.gif",
+      "resources/d.webp",
+      "resources/e.bmp",
+      "resources/f.ico",
       "sources/logo.png",
       "terminalsAndIcons/icon.png",
     ]);
@@ -87,5 +95,25 @@ describe("parseFmu images", () => {
   it("has no images if the FMU ships none", async () => {
     const data = await parseFmu(path.join(FIXTURES, "3.0", "Clocks.fmu"));
     assert.deepEqual(data.images, []);
+  });
+
+  it("shows the example images of test/fmus/ExampleImages.fmu in all three groups, every format", async () => {
+    const data = await parseFmu(path.join(__dirname, "..", "test", "fmus", "ExampleImages.fmu"));
+    assert.deepEqual(
+      data.images.map((i) => `${i.group}:${i.path}`),
+      [
+        "documentation:documentation/example.gif",
+        "documentation:documentation/example.jpeg",
+        "documentation:documentation/example.jpg",
+        "documentation:documentation/example.png",
+        "documentation:documentation/example.svg",
+        "other:resources/example.gif",
+        "other:resources/example.png",
+        "icon:terminalsAndIcons/icon.png",
+        "icon:terminalsAndIcons/icon.svg",
+      ],
+    );
+    const mimes = new Set(data.images.map((i) => i.dataUri.slice(5, i.dataUri.indexOf(";"))));
+    assert.deepEqual([...mimes].sort(), ["image/gif", "image/jpeg", "image/png", "image/svg+xml"]);
   });
 });

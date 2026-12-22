@@ -24,6 +24,10 @@ const MIME: Record<string, string> = {
   svg: "image/svg+xml",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
 };
 
 function extension(entry: string): string {
@@ -41,7 +45,7 @@ export function imageGroup(entry: string): ImageGroup {
   return "other";
 }
 
-/** All image files of the archive (png, svg, jpg, jpeg), also if a PNG and an SVG exist for the same name. Sorted. */
+/** All image files of the archive (png, svg, jpg, jpeg, gif, webp, bmp, ico), also if a PNG and an SVG exist for the same name. Sorted. */
 export function pickImageEntries(entries: string[]): string[] {
   return entries.filter((e) => !e.endsWith("/") && extension(e) in MIME).sort();
 }
