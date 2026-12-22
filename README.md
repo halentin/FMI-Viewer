@@ -22,6 +22,9 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
   - Set stop time, output interval and start values (parameters, inputs and variables with `initial` exact/approx)
   - Signals are grouped by unit in subplots with linked time axes; tick or untick signals without simulating again
   - Needs Python with `fmpy`, see [Simulation setup](#simulation-setup)
+
+  ![Simulation panel](images/simulation.png)
+
 - **Contents tree** — ASCII folder tree of the FMU archive contents
 - **Theme integration** — follows your VS Code color theme
 
