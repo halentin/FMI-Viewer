@@ -33,7 +33,7 @@
     "commands": [
       {
         "command": "fmiview.simulate",
-        "title": "Open Simulation",
+        "title": "FMI-Viewer: Open Simulation",
         "icon": "$(play)"
       },
       {
