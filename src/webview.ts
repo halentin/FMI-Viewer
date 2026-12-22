@@ -1,5 +1,15 @@
 import { IMAGE_GROUPS } from "./images";
+import { formatBaseUnit, formatDisplayUnit } from "./typesUnits";
 import { FmuData } from "./fmuParser";
+
+/** A collapsible section; collapsed if it has more than 12 entries. */
+function definitionSection(id: string, title: string, count: number, body: string): string {
+  const collapsed = count > 12;
+  return `<div class="section">
+      <h2 class="section-header${collapsed ? " collapsed" : ""}" data-section="${id}">${title} (${count})</h2>
+      <div class="section-body${collapsed ? " hidden" : ""}" id="${id}">${body}</div>
+    </div>`;
+}
 
 function esc(s: string | undefined): string {
   if (!s) return "";
@@ -140,6 +150,31 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       </div>`;
     }
   }
+
+  // Type definitions and unit definitions; collapsed by default if long
+  const typeRows = data.typeDefinitions
+    .map((t) => {
+      const items = (t.items ?? [])
+        .map((i) => `${esc(i.name)} = ${esc(i.value)}${i.description ? ` (${esc(i.description)})` : ""}`)
+        .join("<br>");
+      return `<tr><td class="mono">${esc(t.name)}</td><td>${esc(t.type)}</td><td>${esc(t.quantity)}</td>`
+        + `<td>${esc(t.unit)}${t.displayUnit ? ` <span class="muted">(display: ${esc(t.displayUnit)})</span>` : ""}</td>`
+        + `<td>${esc(t.min)}</td><td>${esc(t.max)}</td><td>${esc(t.nominal)}</td>`
+        + `<td>${items || esc(t.description)}</td></tr>`;
+    })
+    .join("");
+  const typesHtml = data.typeDefinitions.length
+    ? definitionSection("types", "Type Definitions", data.typeDefinitions.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>Type</th><th>Quantity</th><th>Unit</th><th>Min</th><th>Max</th><th>Nominal</th><th>Items / description</th></tr></thead><tbody>${typeRows}</tbody></table>`)
+    : "";
+  const unitRows = data.unitDefinitions
+    .map((u) => `<tr><td class="mono">${esc(u.name)}</td><td>${esc(formatBaseUnit(u.baseUnit))}</td>`
+      + `<td>${(u.displayUnits ?? []).map((d) => esc(formatDisplayUnit(d))).join("<br>")}</td></tr>`)
+    .join("");
+  const unitsHtml = data.unitDefinitions.length
+    ? definitionSection("units", "Units", data.unitDefinitions.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>Base unit (SI)</th><th>Display units (shown value = factor × x + offset)</th></tr></thead><tbody>${unitRows}</tbody></table>`)
+    : "";
 
   // Images from the FMU, grouped by a drop-down (documentation / icon / other); data: URIs in <img>, so an SVG cannot
   // execute scripts
@@ -318,14 +353,21 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .var-table tr:hover td { background: var(--vscode-list-hoverBackground); }
-  .col-name { width: 28%; font-family: var(--vscode-editor-font-family, monospace); }
+  .def-table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+  .def-table th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--vscode-widget-border, #333); }
+  .def-table td { padding: 3px 12px 3px 0; vertical-align: top; }
+  .def-table .mono { font-family: var(--vscode-editor-font-family, monospace); }
+  .muted { color: var(--vscode-descriptionForeground); }
+  .unit-inherited { font-style: italic; color: var(--vscode-descriptionForeground); }
+  .col-name { width: 23%; font-family: var(--vscode-editor-font-family, monospace); }
   .col-type { width: 10%; }
   .col-vr { width: 8%; font-family: var(--vscode-editor-font-family, monospace); }
-  .col-caus { width: 12%; }
+  .col-dtype { width: 10%; }
+  .col-caus { width: 11%; }
   .col-var { width: 10%; }
   .col-start { width: 10%; }
   .col-unit { width: 7%; }
-  .col-desc { width: 15%; }
+  .col-desc { width: 11%; }
   .copyable { cursor: pointer; }
   .copyable:hover { color: var(--vscode-textLink-foreground); text-decoration: underline; }
   .copy-toast {
@@ -373,6 +415,8 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${data.platforms.length > 0 ? `<div class="section"><h2 class="section-header" data-section="platforms">Platforms (${data.platforms.length})</h2><div class="section-body" id="platforms">${platformsHtml}</div></div>` : ""}
 
   ${experimentHtml}
+  ${typesHtml}
+  ${unitsHtml}
   ${imagesHtml}
   ${contentsHtml}
 
@@ -414,6 +458,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
             <tr>
               <th class="col-name" data-sort="n">Name <span class="sort-arrow"></span></th>
               <th class="col-type" data-sort="t">Type <span class="sort-arrow"></span></th>
+              <th class="col-dtype" data-sort="dt">Declared Type <span class="sort-arrow"></span></th>
               <th class="col-vr" data-sort="vr">VRef <span class="sort-arrow"></span></th>
               <th class="col-caus" data-sort="c">Causality <span class="sort-arrow"></span></th>
               <th class="col-var" data-sort="va">Variability <span class="sort-arrow"></span></th>
@@ -521,11 +566,12 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       tr.innerHTML =
           '<td class="col-name copyable" title="Click to copy" data-copy="' + e(v.n) + '">' + e(v.n) + '</td>'
         + '<td class="col-type">' + e(v.t) + '</td>'
+        + '<td class="col-dtype" title="' + e(v.dt) + '">' + e(v.dt) + '</td>'
         + '<td class="col-vr copyable" title="Click to copy" data-copy="' + e(v.vr) + '">' + e(v.vr) + '</td>'
         + '<td class="col-caus" title="' + e(v.c) + '">' + causalityIcon(v.c) + ' ' + e(v.c) + '</td>'
         + '<td class="col-var">' + e(v.va) + '</td>'
         + '<td class="col-start">' + e(v.s) + '</td>'
-        + '<td class="col-unit">' + e(v.u) + '</td>'
+        + '<td class="col-unit' + (v.ui ? ' unit-inherited' : '') + '"' + (v.ui ? ' title="Unit of the declared type ' + e(v.dt) + '"' : '') + '>' + e(v.u) + '</td>'
         + '<td class="col-desc" title="' + e(v.d) + '">' + e(v.d) + '</td>';
       frag.appendChild(tr);
     }

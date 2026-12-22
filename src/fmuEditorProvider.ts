@@ -63,6 +63,8 @@ async function sendVariablesInChunks(
       va: v.variability || "",
       s: v.start || "",
       u: v.unit || "",
+      ui: v.unitFromType ? 1 : 0,
+      dt: v.declaredType || "",
       d: v.description || "",
     }));
     const done = offset + chunk.length >= total;

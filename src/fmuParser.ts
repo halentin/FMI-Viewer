@@ -1,6 +1,7 @@
 import * as yauzl from "yauzl";
 import * as sax from "sax";
 import { FmuImage, MAX_IMAGES, pickImageEntries, toImage } from "./images";
+import { TypeProps, inheritUnits, typeProps } from "./typesUnits";
 
 export interface Variable {
   name: string;
@@ -12,11 +13,13 @@ export interface Variable {
   start?: string;
   description?: string;
   unit?: string;
+  /** True if `unit` was not set on the variable but taken from its declaredType. */
+  unitFromType?: boolean;
   declaredType?: string;
   dimensions?: string[];
 }
 
-export interface TypeDefinition {
+export interface TypeDefinition extends TypeProps {
   name: string;
   type: string;
   items?: { name: string; value: string; description?: string }[];
@@ -78,6 +81,12 @@ const FMI3_VARIABLE_TYPES = new Set([
   "Binary",
   "Enumeration",
   "Clock",
+]);
+
+// FMI 3.0 type definition element names (children of TypeDefinitions)
+const FMI3_TYPE_DEFINITIONS = new Set([
+  "Float32Type", "Float64Type", "Int8Type", "UInt8Type", "Int16Type", "UInt16Type", "Int32Type", "UInt32Type",
+  "Int64Type", "UInt64Type", "BooleanType", "StringType", "BinaryType", "ClockType", "EnumerationType",
 ]);
 
 // FMI 2.0 type element names (children of ScalarVariable)
@@ -322,17 +331,19 @@ function parseModelDescription(xml: string): FmuData {
     if (inTypeDefinitions) {
       if (tag === "SimpleType") {
         // FMI 2.0
-        currentTypeDef = { name: attrs.name || "", type: "", items: [] };
-      } else if (tag === "EnumerationType") {
-        // FMI 3.0
+        currentTypeDef = { name: attrs.name || "", type: "", items: [], ...typeProps({ description: attrs.description }) };
+      } else if (FMI3_TYPE_DEFINITIONS.has(tag)) {
+        // FMI 3.0: <Float64Type name=".." quantity=".." unit=".."/>, <EnumerationType name="..">
         currentTypeDef = {
           name: attrs.name || "",
-          type: "Enumeration",
+          type: tag.slice(0, -"Type".length),
           items: [],
+          ...typeProps(attrs),
         };
       } else if (tag === "Enumeration" && currentTypeDef && !inModelVariables) {
         // FMI 2.0 <SimpleType><Enumeration>
         currentTypeDef.type = "Enumeration";
+        Object.assign(currentTypeDef, typeProps(attrs));
       } else if (tag === "Item" && currentTypeDef) {
         currentTypeDef.items!.push({
           name: attrs.name || "",
@@ -345,6 +356,7 @@ function parseModelDescription(xml: string): FmuData {
         FMI2_TYPE_ELEMENTS.has(tag)
       ) {
         currentTypeDef.type = tag;
+        Object.assign(currentTypeDef, typeProps({ ...attrs, description: currentTypeDef.description ?? attrs.description }));
       }
     }
 
@@ -386,7 +398,7 @@ function parseModelDescription(xml: string): FmuData {
     }
 
     // Type definitions
-    if (tag === "SimpleType" || tag === "EnumerationType") {
+    if (tag === "SimpleType" || FMI3_TYPE_DEFINITIONS.has(tag)) {
       if (currentTypeDef) {
         data.typeDefinitions.push(currentTypeDef);
         currentTypeDef = null;
@@ -403,5 +415,6 @@ function parseModelDescription(xml: string): FmuData {
   };
 
   parser.write(xml).close();
+  inheritUnits(data.variables, data.typeDefinitions);
   return data;
 }
