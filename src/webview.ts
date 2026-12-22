@@ -1,4 +1,5 @@
 import { IMAGE_GROUPS } from "./images";
+import { formatSize, listViewableFiles } from "./archiveFiles";
 import { buildClocks, formatInterval, formatShift } from "./clocks";
 import { formatBaseUnit, formatDisplayUnit } from "./typesUnits";
 import { FmuData } from "./fmuParser";
@@ -197,6 +198,15 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
           .join("")}</tbody></table>`)
     : "";
 
+  // Source and resource files of the archive: a click opens the file read-only in an editor tab
+  const viewable = listViewableFiles(data.zipEntries, data.zipEntrySizes);
+  const fileTable = (files: { path: string; size: number }[]) =>
+    `<table class="def-table"><thead><tr><th>File</th><th>Size</th></tr></thead><tbody>${files
+      .map((f) => `<tr><td><a href="#" class="file-link mono" data-path="${esc(f.path)}" title="Open read-only">${esc(f.path)}</a></td><td>${formatSize(f.size)}</td></tr>`)
+      .join("")}</tbody></table>`;
+  const sourcesHtml = viewable.sources.length ? definitionSection("sources", "Source Files", viewable.sources.length, fileTable(viewable.sources)) : "";
+  const resourcesHtml = viewable.resources.length ? definitionSection("resources", "Resources", viewable.resources.length, fileTable(viewable.resources)) : "";
+
   // Images from the FMU, grouped by a drop-down (documentation / icon / other); data: URIs in <img>, so an SVG cannot
   // execute scripts
   let imagesHtml = "";
@@ -378,6 +388,8 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .def-table th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--vscode-widget-border, #333); }
   .def-table td { padding: 3px 12px 3px 0; vertical-align: top; }
   .def-table .mono { font-family: var(--vscode-editor-font-family, monospace); }
+  .file-link { color: var(--vscode-textLink-foreground); text-decoration: none; }
+  .file-link:hover { text-decoration: underline; }
   .muted { color: var(--vscode-descriptionForeground); }
   .unit-inherited { font-style: italic; color: var(--vscode-descriptionForeground); }
   .col-name { width: 18%; font-family: var(--vscode-editor-font-family, monospace); }
@@ -442,6 +454,8 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${unitsHtml}
   ${logCategoriesHtml}
   ${clocksHtml}
+  ${sourcesHtml}
+  ${resourcesHtml}
   ${imagesHtml}
   ${contentsHtml}
 
@@ -507,6 +521,12 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   var vscodeApi = acquireVsCodeApi();
   document.getElementById('openSimulation').addEventListener('click', function() {
     vscodeApi.postMessage({ type: 'openSimulation' });
+  });
+  document.querySelectorAll('.file-link').forEach(function(a) {
+    a.addEventListener('click', function(ev) {
+      ev.preventDefault();
+      vscodeApi.postMessage({ type: 'openFile', path: a.dataset.path });
+    });
   });
   var openDocumentation = document.getElementById('openDocumentation');
   if (openDocumentation) {

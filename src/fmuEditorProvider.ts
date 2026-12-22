@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { isViewablePath } from "./archiveFiles";
 import { parseFmu, Variable } from "./fmuParser";
 import { formatRange, resolveShape } from "./variableColumns";
 import { generateWebviewHtml } from "./webview";
@@ -24,9 +25,14 @@ export class FmuEditorProvider implements vscode.CustomReadonlyEditorProvider {
     _token: vscode.CancellationToken,
   ): Promise<void> {
     webviewPanel.webview.options = { enableScripts: true };
+    let archiveEntries = new Set<string>(); // the files of this FMU that the page may ask for
     webviewPanel.webview.onDidReceiveMessage((msg) => {
       if (msg?.type === "openSimulation") {
         vscode.commands.executeCommand("fmiview.simulate", document.uri);
+      } else if (msg?.type === "openFile" && typeof msg.path === "string") {
+        if (archiveEntries.has(msg.path) && isViewablePath(msg.path)) {
+          vscode.commands.executeCommand("fmiview.openArchiveFile", document.uri, msg.path);
+        }
       } else if (msg?.type === "openDocumentation") {
         vscode.commands.executeCommand("fmiview.openDocumentation", document.uri);
       }
@@ -34,6 +40,7 @@ export class FmuEditorProvider implements vscode.CustomReadonlyEditorProvider {
 
     try {
       const data = await parseFmu(document.uri.fsPath);
+      archiveEntries = new Set(data.zipEntries);
       const variables = data.variables;
       const nonce = getNonce();
       webviewPanel.webview.html = generateWebviewHtml(data, nonce);

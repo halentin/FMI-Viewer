@@ -72,6 +72,8 @@ export interface FmuData {
   defaultExperiment?: Record<string, string>;
   unitDefinitions: UnitDefinition[];
   zipEntries: string[];
+  /** Uncompressed size in bytes of every archive entry. */
+  zipEntrySizes: Record<string, number>;
   images: FmuImage[];
   /** `<LogCategories>`: the categories an importer can enable with fmi{2,3}SetDebugLogging. */
   logCategories: { name: string; description?: string }[];
@@ -112,7 +114,7 @@ const FMI2_TYPE_ELEMENTS = new Set([
 ]);
 
 export async function parseFmu(filePath: string): Promise<FmuData> {
-  const entries = await listZipEntries(filePath);
+  const { names: entries, sizes } = await listZipEntries(filePath);
   const xmlBuffer = await extractFile(filePath, "modelDescription.xml");
   if (!xmlBuffer) {
     throw new Error("modelDescription.xml not found in FMU");
@@ -133,6 +135,7 @@ export async function parseFmu(filePath: string): Promise<FmuData> {
 
   data.platforms = Array.from(platformDirs).sort();
   data.zipEntries = entries.filter((e) => e !== "modelDescription.xml");
+  data.zipEntrySizes = sizes;
 
   for (const entry of pickImageEntries(entries).slice(0, MAX_IMAGES)) {
     const image = toImage(entry, (await extractFile(filePath, entry)) ?? Buffer.alloc(0));
@@ -141,17 +144,19 @@ export async function parseFmu(filePath: string): Promise<FmuData> {
   return data;
 }
 
-function listZipEntries(filePath: string): Promise<string[]> {
+function listZipEntries(filePath: string): Promise<{ names: string[]; sizes: Record<string, number> }> {
   return new Promise((resolve, reject) => {
     yauzl.open(filePath, { lazyEntries: true }, (err, zipfile) => {
       if (err || !zipfile) return reject(err || new Error("Failed to open ZIP"));
       const entries: string[] = [];
+      const sizes: Record<string, number> = {};
       zipfile.readEntry();
       zipfile.on("entry", (entry) => {
         entries.push(entry.fileName);
+        sizes[entry.fileName] = entry.uncompressedSize;
         zipfile.readEntry();
       });
-      zipfile.on("end", () => resolve(entries));
+      zipfile.on("end", () => resolve({ names: entries, sizes }));
       zipfile.on("error", reject);
     });
   });
@@ -196,6 +201,7 @@ function parseModelDescription(xml: string): FmuData {
     typeDefinitions: [],
     unitDefinitions: [],
     zipEntries: [],
+    zipEntrySizes: {},
     images: [],
     logCategories: [],
   };
