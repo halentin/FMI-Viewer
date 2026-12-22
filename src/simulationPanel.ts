@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import * as cp from "node:child_process";
 import * as path from "node:path";
-import { parseFmu, Variable } from "./fmuParser";
+import { parseFmu } from "./fmuParser";
+import { plottable, startValueVariables } from "./simulationVariables";
 
 /**
  * "Simulate and plot": a webview panel with start values, a Simulate button and a Plotly chart whose signals are
@@ -9,28 +10,7 @@ import { parseFmu, Variable } from "./fmuParser";
  * so ticking a checkbox only redraws the chart, it does not simulate again.
  */
 
-const NON_NUMERIC = new Set(["Binary", "Clock", "String", "Enumeration"]);
 const SIMULATION_TIMEOUT_MS = 5 * 60_000;
-
-const START_VALUE_EXCLUDED = new Set(["Binary", "Clock", "String"]);
-
-/** Variables to offer as start values: parameters, inputs, and variables with initial exact/approx. */
-function startValueVariables(variables: Variable[]): string[] {
-  return variables
-    .filter((v) => !START_VALUE_EXCLUDED.has(v.type) && v.causality !== "independent")
-    .filter(
-      (v) =>
-        v.causality === "parameter" ||
-        v.causality === "input" ||
-        v.initial === "exact" ||
-        v.initial === "approx",
-    )
-    .map((v) => v.name);
-}
-
-function plottable(variables: Variable[]): Variable[] {
-  return variables.filter((v) => !NON_NUMERIC.has(v.type) && v.causality !== "independent");
-}
 
 function runPython(
   python: string,
