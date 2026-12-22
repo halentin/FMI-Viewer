@@ -71,5 +71,7 @@ The simulation script `python/simulate.py` has its own tests. They need `fmpy` i
 npm run test:python
 ```
 
+GitHub Actions (`.github/workflows/test.yml`, ubuntu-latest) runs the build, `npm test` and `npm run test:python` with `fmpy` on every push and pull request. The job fails if a test fails or if the Python tests are skipped.
+
 ## AI Disclosure
 Parts of this codebase were generated or co-authored with the assistance of AI tools (Claude Code).
