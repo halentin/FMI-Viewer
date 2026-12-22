@@ -16,6 +16,7 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
 - **Log categories** — the `LogCategories` of the FMU with their descriptions, the names an importer can enable for debug logging
 - **Clocks (FMI 3.0)** — each `Clock` variable with its interval variability, interval, shift, priority, related clocks (`clocks` attribute of a clock) and the variables it clocks
 - **Source files and resources** — the files of `sources/` and `resources/` are listed with their size; a click opens one read-only in an editor tab (text only, binary files are not shown, files over 5 MB are refused). The file is read from the FMU by its exact name; nothing is extracted or executed
+- **Validate** — click **✓ Validate** in the FMU view to check the `modelDescription.xml` with [FMPy](https://github.com/CATIA-Systems/FMPy) (XML schema, unique variable names, model structure, start values, causality/variability, units). The problems are listed in the page. It needs `fmpy` in the Python of `fmiviewer.pythonPath` (see *Simulation setup*) and does not load or run any binary of the FMU
 
   ![Variable browser](https://raw.githubusercontent.com/halentin/FMI-Viewer/main/images/variable_browser.png)
 
@@ -37,7 +38,7 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
 
 ## Limitations and scope
 
-- The FMU view only displays data from the FMU archive structure and `modelDescription.xml`; binaries are executed only when you click **Open Simulation**
+- The FMU view only displays data from the FMU archive structure and `modelDescription.xml`; binaries are executed only when you click **Open Simulation**; **Validate** only reads the FMU
 - Simulation runs the FMU through the plain FMI API with start values only; no bus frames (e.g. FMI-LS-BUS) are injected
 - Only local `.fmu` files can be simulated
 - The simulation records every numeric variable; Binary, Clock, String and Enumeration variables are not plotted

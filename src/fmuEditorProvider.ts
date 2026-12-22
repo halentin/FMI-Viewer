@@ -1,6 +1,8 @@
 import * as vscode from "vscode";
+import * as path from "node:path";
 import { isViewablePath } from "./archiveFiles";
 import { parseFmu, Variable } from "./fmuParser";
+import { runPython } from "./pythonBridge";
 import { formatRange, resolveShape } from "./variableColumns";
 import { generateWebviewHtml } from "./webview";
 
@@ -33,6 +35,8 @@ export class FmuEditorProvider implements vscode.CustomReadonlyEditorProvider {
         if (archiveEntries.has(msg.path) && isViewablePath(msg.path)) {
           vscode.commands.executeCommand("fmiview.openArchiveFile", document.uri, msg.path);
         }
+      } else if (msg?.type === "validate") {
+        validateFmu(this.context, document.uri.fsPath, webviewPanel.webview);
       } else if (msg?.type === "openDocumentation") {
         vscode.commands.executeCommand("fmiview.openDocumentation", document.uri);
       }
@@ -100,4 +104,22 @@ function getNonce(): string {
     nonce += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return nonce;
+}
+
+const VALIDATION_TIMEOUT_MS = 2 * 60_000;
+
+/** Validates the modelDescription.xml with FMPy (python/validate.py) and posts the problems to the page. */
+async function validateFmu(context: vscode.ExtensionContext, fmuPath: string, webview: vscode.Webview): Promise<void> {
+  const python = vscode.workspace.getConfiguration("fmiviewer").get<string>("pythonPath") || "python3";
+  try {
+    const result = await runPython<{ problems: string[]; fmpyVersion: string }>(
+      python,
+      path.join(context.extensionUri.fsPath, "python", "validate.py"),
+      { fmu: fmuPath },
+      { timeoutMs: VALIDATION_TIMEOUT_MS, what: "the validation" },
+    );
+    webview.postMessage({ type: "validation", problems: result.problems, fmpyVersion: result.fmpyVersion });
+  } catch (err: unknown) {
+    webview.postMessage({ type: "validation", error: err instanceof Error ? err.message : String(err) });
+  }
 }

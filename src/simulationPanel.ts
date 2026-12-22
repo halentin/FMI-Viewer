@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
-import * as cp from "node:child_process";
 import * as path from "node:path";
 import { parseFmu } from "./fmuParser";
+import { runPython } from "./pythonBridge";
 import { plottable, startValueVariables } from "./simulationVariables";
 
 /**
@@ -11,44 +11,6 @@ import { plottable, startValueVariables } from "./simulationVariables";
  */
 
 const SIMULATION_TIMEOUT_MS = 5 * 60_000;
-
-function runPython(
-  python: string,
-  script: string,
-  request: unknown,
-): Promise<{ time: number[]; series: Record<string, unknown[]>; units: Record<string, string> }> {
-  return new Promise((resolve, reject) => {
-    const child = cp.spawn(python, [script], { stdio: ["pipe", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`the simulation did not finish within ${SIMULATION_TIMEOUT_MS / 60_000} minutes`));
-    }, SIMULATION_TIMEOUT_MS);
-    child.stdout.on("data", (d) => (stdout += String(d)));
-    child.stderr.on("data", (d) => (stderr += String(d)));
-    child.once("error", (err) => {
-      clearTimeout(timer);
-      reject(new Error(`could not start ${python}: ${err.message}. Set fmiviewer.pythonPath.`));
-    });
-    child.once("close", () => {
-      clearTimeout(timer);
-      const line = stdout.split("\n").reverse().find((l) => l.startsWith("RESULT:"));
-      if (!line) {
-        reject(new Error(`no result from ${python} (is FMPy installed there?)\n${stderr.trim().slice(-800)}`));
-        return;
-      }
-      try {
-        const parsed = JSON.parse(line.slice("RESULT:".length));
-        if (parsed.error) reject(new Error(parsed.error));
-        else resolve(parsed);
-      } catch (err) {
-        reject(new Error(`unreadable result from the simulation: ${err}`));
-      }
-    });
-    child.stdin.end(JSON.stringify(request));
-  });
-}
 
 export async function simulateAndPlot(context: vscode.ExtensionContext, arg?: unknown): Promise<void> {
   const uri = arg instanceof vscode.Uri ? arg : resolveActiveFmu();
@@ -127,13 +89,12 @@ export async function simulateAndPlot(context: vscode.ExtensionContext, arg?: un
       }
       const python = vscode.workspace.getConfiguration("fmiviewer").get<string>("pythonPath") || "python3";
       try {
-        const result = await runPython(python, path.join(context.extensionUri.fsPath, "python", "simulate.py"), {
-          fmu: fmuPath,
-          stopTime: stop,
-          outputInterval: interval,
-          startValues: values,
-          variables: [...known],
-        });
+        const result = await runPython(
+          python,
+          path.join(context.extensionUri.fsPath, "python", "simulate.py"),
+          { fmu: fmuPath, stopTime: stop, outputInterval: interval, startValues: values, variables: [...known] },
+          { timeoutMs: SIMULATION_TIMEOUT_MS, what: "the simulation" },
+        );
         web.postMessage({ type: "result", ...result });
       } catch (err: unknown) {
         web.postMessage({ type: "error", message: err instanceof Error ? err.message : String(err) });

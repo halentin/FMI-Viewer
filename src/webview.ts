@@ -390,6 +390,10 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .def-table .mono { font-family: var(--vscode-editor-font-family, monospace); }
   .file-link { color: var(--vscode-textLink-foreground); text-decoration: none; }
   .file-link:hover { text-decoration: underline; }
+  .validation-ok { color: var(--vscode-testing-iconPassed, #3fb950); }
+  .validation-problems { margin: 4px 0 0 18px; }
+  .validation-problems li { margin-bottom: 4px; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; }
+  .validation-error { color: var(--vscode-errorForeground, #f85149); white-space: pre-wrap; }
   .muted { color: var(--vscode-descriptionForeground); }
   .unit-inherited { font-style: italic; color: var(--vscode-descriptionForeground); }
   .col-name { width: 18%; font-family: var(--vscode-editor-font-family, monospace); }
@@ -424,6 +428,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       ${versionBadge}
       <div class="header-actions">
         ${hasDocumentation ? `<button id="openDocumentation" class="sim-btn" title="Show documentation/index.html in the Simple Browser of VS Code (default browser if that fails)">&#127760; Open Documentation</button>` : ""}
+        <button id="validate" class="sim-btn" title="Check the modelDescription.xml with FMPy (needs fmpy in fmiviewer.pythonPath; no binary is run)">&#10003; Validate</button>
         <button id="openSimulation" class="sim-btn">&#9654; Open Simulation</button>
       </div>
     </div>
@@ -449,6 +454,10 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 
   ${data.platforms.length > 0 ? `<div class="section"><h2 class="section-header" data-section="platforms">Platforms (${data.platforms.length})</h2><div class="section-body" id="platforms">${platformsHtml}</div></div>` : ""}
 
+  <div class="section" id="validationSection" hidden>
+    <h2 class="section-header" data-section="validationBody">Validation</h2>
+    <div class="section-body" id="validationBody"><div id="validationResult"></div></div>
+  </div>
   ${experimentHtml}
   ${typesHtml}
   ${unitsHtml}
@@ -527,6 +536,16 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       ev.preventDefault();
       vscodeApi.postMessage({ type: 'openFile', path: a.dataset.path });
     });
+  });
+  var validateButton = document.getElementById('validate');
+  validateButton.addEventListener('click', function() {
+    var section = document.getElementById('validationSection');
+    var result = document.getElementById('validationResult');
+    section.hidden = false;
+    result.className = '';
+    result.textContent = 'Validating with FMPy ...';
+    validateButton.disabled = true;
+    vscodeApi.postMessage({ type: 'validate' });
   });
   var openDocumentation = document.getElementById('openDocumentation');
   if (openDocumentation) {
@@ -769,6 +788,30 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       if (msg.done) dataComplete = true;
       totalEl.textContent = String(msg.total);
       applyFilter();
+    } else if (msg.type === 'validation') {
+      var box = document.getElementById('validationResult');
+      document.getElementById('validate').disabled = false;
+      box.textContent = '';
+      if (msg.error) {
+        box.className = 'validation-error';
+        box.textContent = msg.error;
+      } else if (msg.problems.length === 0) {
+        box.className = 'validation-ok';
+        box.textContent = '\u2713 No problems found in modelDescription.xml' + (msg.fmpyVersion ? ' (FMPy ' + msg.fmpyVersion + ')' : '') + '.';
+      } else {
+        box.className = '';
+        var head = document.createElement('div');
+        head.textContent = msg.problems.length + (msg.problems.length === 1 ? ' problem' : ' problems') + ' found' + (msg.fmpyVersion ? ' (FMPy ' + msg.fmpyVersion + ')' : '') + ':';
+        var list = document.createElement('ul');
+        list.className = 'validation-problems';
+        msg.problems.forEach(function(p) {
+          var li = document.createElement('li');
+          li.textContent = p;
+          list.appendChild(li);
+        });
+        box.appendChild(head);
+        box.appendChild(list);
+      }
     }
   });
 })();
