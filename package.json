@@ -35,11 +35,6 @@
         "command": "fmiview.simulate",
         "title": "FMI-Viewer: Open Simulation",
         "icon": "$(play)"
-      },
-      {
-        "command": "fmiview.simulateWithFmpy",
-        "title": "FMI Viewer: Open FMPy web app",
-        "icon": "$(globe)"
       }
     ],
     "menus": {
@@ -54,10 +49,6 @@
         {
           "command": "fmiview.simulate",
           "when": "activeCustomEditorId == fmiview.fmuViewer"
-        },
-        {
-          "command": "fmiview.simulateWithFmpy",
-          "when": "activeCustomEditorId == fmiview.fmuViewer"
         }
       ]
     },
@@ -67,7 +58,7 @@
         "fmiviewer.pythonPath": {
           "type": "string",
           "default": "python3",
-          "description": "Python interpreter used for 'Simulate and plot' (python/simulate.py) and the FMPy web app. It needs fmpy; the web app also needs dash-bootstrap-components, plotly and scipy."
+          "description": "Python interpreter used for 'Open Simulation' (python/simulate.py). It needs fmpy."
         }
       }
     }

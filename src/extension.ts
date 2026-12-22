@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import { FmuEditorProvider } from "./fmuEditorProvider";
-import { simulateWithFmpy, stopFmpyServers } from "./fmpyWebapp";
 import { simulateAndPlot } from "./simulationPanel";
 
 export function activate(context: vscode.ExtensionContext) {
@@ -10,11 +9,8 @@ export function activate(context: vscode.ExtensionContext) {
       new FmuEditorProvider(context),
       { supportsMultipleEditorsPerDocument: false },
     ),
-    vscode.commands.registerCommand("fmiview.simulateWithFmpy", simulateWithFmpy),
     vscode.commands.registerCommand("fmiview.simulate", (arg?: unknown) => simulateAndPlot(context, arg)),
   );
 }
 
-export function deactivate() {
-  stopFmpyServers();
-}
+export function deactivate() {}
