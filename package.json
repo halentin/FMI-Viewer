@@ -35,6 +35,11 @@
         "command": "fmiview.simulate",
         "title": "FMI-Viewer: Open Simulation",
         "icon": "$(play)"
+      },
+      {
+        "command": "fmiview.openDocumentation",
+        "title": "FMI-Viewer: Open Documentation",
+        "icon": "$(globe)"
       }
     ],
     "menus": {
@@ -48,6 +53,10 @@
       "commandPalette": [
         {
           "command": "fmiview.simulate",
+          "when": "activeCustomEditorId == fmiview.fmuViewer"
+        },
+        {
+          "command": "fmiview.openDocumentation",
           "when": "activeCustomEditorId == fmiview.fmuViewer"
         }
       ]
@@ -66,8 +75,8 @@
   "scripts": {
     "build": "node scripts/copy-assets.js && esbuild src/extension.ts --bundle --outfile=build/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
     "watch": "npm run build -- --watch",
-    "pretest": "node test/setup.js && esbuild test/parser.test.ts test/simulation.test.ts test/images.test.ts --bundle --outdir=out --format=cjs --platform=node --out-extension:.js=.js",
-    "test": "node --test out/parser.test.js out/simulation.test.js out/images.test.js",
+    "pretest": "node test/setup.js && esbuild test/parser.test.ts test/simulation.test.ts test/images.test.ts test/documentation.test.ts --bundle --outdir=out --format=cjs --platform=node --out-extension:.js=.js",
+    "test": "node --test out/parser.test.js out/simulation.test.js out/images.test.js out/documentation.test.js",
     "test:python": "python3 -m unittest discover -s test -p \"test_*.py\"",
     "package": "vsce package"
   },

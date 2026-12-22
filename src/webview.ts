@@ -176,6 +176,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     </div>`;
   }
 
+  const hasDocumentation = data.zipEntries.includes("documentation/index.html");
   const varCount = data.variables.length;
   const formattedTime = formatDateTime(data.generationDateAndTime);
 
@@ -200,8 +201,9 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   h3 { font-size: 0.95em; margin-bottom: 4px; font-weight: 600; }
   .header { margin-bottom: 20px; }
   .header-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .header-actions { margin-left: auto; display: flex; gap: 8px; }
   .sim-btn {
-    margin-left: auto; padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
+    padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
     background: var(--vscode-button-background); color: var(--vscode-button-foreground);
     font: inherit;
   }
@@ -343,7 +345,10 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     <div class="header-row">
       <h1>${esc(data.modelName)}</h1>
       ${versionBadge}
-      <button id="openSimulation" class="sim-btn">&#9654; Open Simulation</button>
+      <div class="header-actions">
+        ${hasDocumentation ? `<button id="openDocumentation" class="sim-btn" title="Show documentation/index.html in the Simple Browser of VS Code (default browser if that fails)">&#127760; Open Documentation</button>` : ""}
+        <button id="openSimulation" class="sim-btn">&#9654; Open Simulation</button>
+      </div>
     </div>
     ${data.description ? `<div class="meta"><span>${esc(data.description)}</span></div>` : ""}
     <div class="meta">
@@ -431,6 +436,12 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   document.getElementById('openSimulation').addEventListener('click', function() {
     vscodeApi.postMessage({ type: 'openSimulation' });
   });
+  var openDocumentation = document.getElementById('openDocumentation');
+  if (openDocumentation) {
+    openDocumentation.addEventListener('click', function() {
+      vscodeApi.postMessage({ type: 'openDocumentation' });
+    });
+  }
   var imageGroup = document.getElementById('imageGroup');
   if (imageGroup) {
     imageGroup.addEventListener('change', function() {

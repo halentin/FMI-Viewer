@@ -18,6 +18,7 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
   - Filter by causality (input, output, parameter, local, independent)
   - Filter by variability (constant, fixed, tunable, discrete, continuous)
   - Click-to-copy on variable names and value references
+- **Documentation** — click **🌐 Open Documentation** in the FMU view (shown if the FMU has `documentation/index.html`, or use the command *FMI-Viewer: Open Documentation*) to show the documentation of the FMU as a website. It opens in the Simple Browser of VS Code; if that is not available it opens in the default browser of the operating system. The files are read from the FMU into memory and served by a small local server on `127.0.0.1` (random port, only reachable with the host name `127.0.0.1` or `localhost`); scripts in the documentation run in the browser like in any web page, so open documentation of FMUs you trust
 - **Simulation** — click **▶ Open Simulation** in the FMU view (or the play button in the editor title bar, or the command *FMI-Viewer: Open Simulation*) to simulate the FMU with [FMPy](https://github.com/CATIA-Systems/FMPy) and plot the results with Plotly
   - Set stop time, output interval and start values (parameters, inputs and variables with `initial` exact/approx)
   - Signals are grouped by unit in subplots with linked time axes; tick or untick signals without simulating again

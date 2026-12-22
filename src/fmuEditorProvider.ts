@@ -26,6 +26,8 @@ export class FmuEditorProvider implements vscode.CustomReadonlyEditorProvider {
     webviewPanel.webview.onDidReceiveMessage((msg) => {
       if (msg?.type === "openSimulation") {
         vscode.commands.executeCommand("fmiview.simulate", document.uri);
+      } else if (msg?.type === "openDocumentation") {
+        vscode.commands.executeCommand("fmiview.openDocumentation", document.uri);
       }
     });
 
