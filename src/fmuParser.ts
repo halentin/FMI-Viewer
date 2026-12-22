@@ -1,5 +1,9 @@
 import * as yauzl from "yauzl";
 import * as sax from "sax";
+import { FmuImage, MAX_IMAGES, pickImageEntries, toImage } from "./images";
+import { TypeProps, inheritUnits, typeProps } from "./typesUnits";
+import { Dimension, inheritLimits } from "./variableColumns";
+import { ClockAttributes, clockAttributes, parseClockRefs } from "./clocks";
 
 export interface Variable {
   name: string;
@@ -11,11 +15,22 @@ export interface Variable {
   start?: string;
   description?: string;
   unit?: string;
+  /** True if `unit` was not set on the variable but taken from its declaredType. */
+  unitFromType?: boolean;
   declaredType?: string;
-  dimensions?: string[];
+  /** Lower and upper bound; a bound that is not set on the variable is taken from its declaredType. */
+  min?: string;
+  max?: string;
+  limitsFromType?: boolean;
+  /** FMI 3.0 array: one entry per dimension. */
+  dimensions?: Dimension[];
+  /** FMI 3.0: valueReferences of the clocks this variable is clocked by (`clocks="1001 1002"`). */
+  clocks?: string[];
+  /** FMI 3.0 `<Clock>` variables: interval, shift and priority. */
+  clock?: ClockAttributes;
 }
 
-export interface TypeDefinition {
+export interface TypeDefinition extends TypeProps {
   name: string;
   type: string;
   items?: { name: string; value: string; description?: string }[];
@@ -57,6 +72,11 @@ export interface FmuData {
   defaultExperiment?: Record<string, string>;
   unitDefinitions: UnitDefinition[];
   zipEntries: string[];
+  /** Uncompressed size in bytes of every archive entry. */
+  zipEntrySizes: Record<string, number>;
+  images: FmuImage[];
+  /** `<LogCategories>`: the categories an importer can enable with fmi{2,3}SetDebugLogging. */
+  logCategories: { name: string; description?: string }[];
 }
 
 // FMI 3.0 variable type element names
@@ -78,6 +98,12 @@ const FMI3_VARIABLE_TYPES = new Set([
   "Clock",
 ]);
 
+// FMI 3.0 type definition element names (children of TypeDefinitions)
+const FMI3_TYPE_DEFINITIONS = new Set([
+  "Float32Type", "Float64Type", "Int8Type", "UInt8Type", "Int16Type", "UInt16Type", "Int32Type", "UInt32Type",
+  "Int64Type", "UInt64Type", "BooleanType", "StringType", "BinaryType", "ClockType", "EnumerationType",
+]);
+
 // FMI 2.0 type element names (children of ScalarVariable)
 const FMI2_TYPE_ELEMENTS = new Set([
   "Real",
@@ -88,7 +114,7 @@ const FMI2_TYPE_ELEMENTS = new Set([
 ]);
 
 export async function parseFmu(filePath: string): Promise<FmuData> {
-  const entries = await listZipEntries(filePath);
+  const { names: entries, sizes } = await listZipEntries(filePath);
   const xmlBuffer = await extractFile(filePath, "modelDescription.xml");
   if (!xmlBuffer) {
     throw new Error("modelDescription.xml not found in FMU");
@@ -109,20 +135,28 @@ export async function parseFmu(filePath: string): Promise<FmuData> {
 
   data.platforms = Array.from(platformDirs).sort();
   data.zipEntries = entries.filter((e) => e !== "modelDescription.xml");
+  data.zipEntrySizes = sizes;
+
+  for (const entry of pickImageEntries(entries).slice(0, MAX_IMAGES)) {
+    const image = toImage(entry, (await extractFile(filePath, entry)) ?? Buffer.alloc(0));
+    if (image) data.images.push(image);
+  }
   return data;
 }
 
-function listZipEntries(filePath: string): Promise<string[]> {
+function listZipEntries(filePath: string): Promise<{ names: string[]; sizes: Record<string, number> }> {
   return new Promise((resolve, reject) => {
     yauzl.open(filePath, { lazyEntries: true }, (err, zipfile) => {
       if (err || !zipfile) return reject(err || new Error("Failed to open ZIP"));
       const entries: string[] = [];
+      const sizes: Record<string, number> = {};
       zipfile.readEntry();
       zipfile.on("entry", (entry) => {
         entries.push(entry.fileName);
+        sizes[entry.fileName] = entry.uncompressedSize;
         zipfile.readEntry();
       });
-      zipfile.on("end", () => resolve(entries));
+      zipfile.on("end", () => resolve({ names: entries, sizes }));
       zipfile.on("error", reject);
     });
   });
@@ -167,6 +201,9 @@ function parseModelDescription(xml: string): FmuData {
     typeDefinitions: [],
     unitDefinitions: [],
     zipEntries: [],
+    zipEntrySizes: {},
+    images: [],
+    logCategories: [],
   };
 
   const parser = sax.parser(true, { trim: true });
@@ -273,6 +310,8 @@ function parseModelDescription(xml: string): FmuData {
           currentScalarVariable.start = attrs.start;
           currentScalarVariable.unit = attrs.unit;
           currentScalarVariable.declaredType = attrs.declaredType;
+          currentScalarVariable.min = attrs.min;
+          currentScalarVariable.max = attrs.max;
         }
       } else {
         // FMI 3.0: Variable type IS the element
@@ -289,6 +328,10 @@ function parseModelDescription(xml: string): FmuData {
             description: attrs.description,
             unit: attrs.unit,
             declaredType: attrs.declaredType,
+            min: attrs.min,
+            max: attrs.max,
+            clocks: parseClockRefs(attrs.clocks),
+            clock: tag === "Clock" ? clockAttributes(attrs) : undefined,
           };
           data.variables.push(variable);
         } else if (tag === "Dimension") {
@@ -296,9 +339,7 @@ function parseModelDescription(xml: string): FmuData {
           const lastVar = data.variables[data.variables.length - 1];
           if (lastVar) {
             if (!lastVar.dimensions) lastVar.dimensions = [];
-            lastVar.dimensions.push(
-              attrs.start || attrs.valueReference || "",
-            );
+            lastVar.dimensions.push({ start: attrs.start, valueReference: attrs.valueReference });
           }
         } else if (tag === "Start" && data.variables.length > 0) {
           // FMI 3.0 <Start value="..."/> for String/Binary
@@ -310,21 +351,28 @@ function parseModelDescription(xml: string): FmuData {
       }
     }
 
+    // Log categories (same element in FMI 2.0 and 3.0)
+    if (tag === "Category" && stack.length >= 2 && stack[stack.length - 2] === "LogCategories") {
+      data.logCategories.push({ name: attrs.name || "", description: attrs.description });
+    }
+
     // Type definitions
     if (inTypeDefinitions) {
       if (tag === "SimpleType") {
         // FMI 2.0
-        currentTypeDef = { name: attrs.name || "", type: "", items: [] };
-      } else if (tag === "EnumerationType") {
-        // FMI 3.0
+        currentTypeDef = { name: attrs.name || "", type: "", items: [], ...typeProps({ description: attrs.description }) };
+      } else if (FMI3_TYPE_DEFINITIONS.has(tag)) {
+        // FMI 3.0: <Float64Type name=".." quantity=".." unit=".."/>, <EnumerationType name="..">
         currentTypeDef = {
           name: attrs.name || "",
-          type: "Enumeration",
+          type: tag.slice(0, -"Type".length),
           items: [],
+          ...typeProps(attrs),
         };
       } else if (tag === "Enumeration" && currentTypeDef && !inModelVariables) {
         // FMI 2.0 <SimpleType><Enumeration>
         currentTypeDef.type = "Enumeration";
+        Object.assign(currentTypeDef, typeProps(attrs));
       } else if (tag === "Item" && currentTypeDef) {
         currentTypeDef.items!.push({
           name: attrs.name || "",
@@ -337,6 +385,7 @@ function parseModelDescription(xml: string): FmuData {
         FMI2_TYPE_ELEMENTS.has(tag)
       ) {
         currentTypeDef.type = tag;
+        Object.assign(currentTypeDef, typeProps({ ...attrs, description: currentTypeDef.description ?? attrs.description }));
       }
     }
 
@@ -378,7 +427,7 @@ function parseModelDescription(xml: string): FmuData {
     }
 
     // Type definitions
-    if (tag === "SimpleType" || tag === "EnumerationType") {
+    if (tag === "SimpleType" || FMI3_TYPE_DEFINITIONS.has(tag)) {
       if (currentTypeDef) {
         data.typeDefinitions.push(currentTypeDef);
         currentTypeDef = null;
@@ -395,5 +444,7 @@ function parseModelDescription(xml: string): FmuData {
   };
 
   parser.write(xml).close();
+  inheritUnits(data.variables, data.typeDefinitions);
+  inheritLimits(data.variables, data.typeDefinitions);
   return data;
 }
