@@ -23,6 +23,13 @@ export class FmuEditorProvider implements vscode.CustomReadonlyEditorProvider {
     _token: vscode.CancellationToken,
   ): Promise<void> {
     webviewPanel.webview.options = { enableScripts: true };
+    webviewPanel.webview.onDidReceiveMessage((msg) => {
+      if (msg?.type === "openSimulation") {
+        vscode.commands.executeCommand("fmiview.simulate", document.uri);
+      } else if (msg?.type === "openDocumentation") {
+        vscode.commands.executeCommand("fmiview.openDocumentation", document.uri);
+      }
+    });
 
     try {
       const data = await parseFmu(document.uri.fsPath);
@@ -56,6 +63,8 @@ async function sendVariablesInChunks(
       va: v.variability || "",
       s: v.start || "",
       u: v.unit || "",
+      ui: v.unitFromType ? 1 : 0,
+      dt: v.declaredType || "",
       d: v.description || "",
     }));
     const done = offset + chunk.length >= total;

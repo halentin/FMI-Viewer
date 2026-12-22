@@ -5,5 +5,7 @@ sample_fmus/**
 test/**
 images/**
 tsconfig.json
-*.map
+**/*.map
 .gitignore
+out/**
+scripts/**
