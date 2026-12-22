@@ -73,5 +73,15 @@ npm run test:python
 
 GitHub Actions (`.github/workflows/test.yml`, ubuntu-latest) runs the build, `npm test` and `npm run test:python` with `fmpy` on every push and pull request. The job fails if a test fails or if the Python tests are skipped.
 
+### Release
+
+Raise `version` in `package.json`, commit, then push a tag with that version:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+`.github/workflows/release.yml` runs all tests, checks that the tag matches `package.json`, builds the extension, packages `fmiviewer-<version>.vsix` and creates a GitHub release with the `.vsix` attached. Versions with a suffix (`0.2.0-rc.1`) become pre-releases. The release does not publish to the VS Code Marketplace.
+
 ## AI Disclosure
 Parts of this codebase were generated or co-authored with the assistance of AI tools (Claude Code).
