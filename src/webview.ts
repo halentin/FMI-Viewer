@@ -140,6 +140,20 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     }
   }
 
+  // Images from the FMU (icon, diagrams); data: URIs in <img>, so an SVG cannot execute scripts
+  let imagesHtml = "";
+  if (data.images.length > 0) {
+    imagesHtml = `<div class="section">
+      <h2 class="section-header" data-section="images">Images (${data.images.length})</h2>
+      <div class="section-body" id="images"><div class="fmu-images">${data.images
+        .map(
+          (im) =>
+            `<figure><img src="${im.dataUri}" alt="${esc(im.path)}"><figcaption>${esc(im.path)}</figcaption></figure>`,
+        )
+        .join("")}</div></div>
+    </div>`;
+  }
+
   // Contents — ASCII tree, collapsed by default
   let contentsHtml = "";
   const nonDirEntries = data.zipEntries.filter((e) => !e.endsWith("/"));
@@ -159,7 +173,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <style nonce="${nonce}">
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -190,6 +204,10 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .fmi2 { background: #2d5f9a; color: #fff; }
   .fmi3 { background: #1a8a4a; color: #fff; }
   .section { margin-bottom: 16px; }
+  .fmu-images { display: flex; flex-wrap: wrap; gap: 16px; }
+  .fmu-images figure { margin: 0; max-width: 100%; }
+  .fmu-images img { max-width: 100%; max-height: 360px; background: #fff; border: 1px solid var(--vscode-panel-border, #888); border-radius: 4px; }
+  .fmu-images figcaption { font-size: 11px; opacity: 0.7; margin-top: 4px; }
   .section-header {
     cursor: pointer; user-select: none; padding: 6px 0;
     border-bottom: 1px solid var(--vscode-widget-border, #444);
@@ -337,6 +355,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${data.platforms.length > 0 ? `<div class="section"><h2 class="section-header" data-section="platforms">Platforms (${data.platforms.length})</h2><div class="section-body" id="platforms">${platformsHtml}</div></div>` : ""}
 
   ${experimentHtml}
+  ${imagesHtml}
   ${contentsHtml}
 
   <div class="section">

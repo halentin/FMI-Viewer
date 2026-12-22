@@ -25,6 +25,7 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
 
   ![Simulation panel](images/simulation.png)
 
+- **Images** — shows the images shipped in the FMU (`terminalsAndIcons/icon.*`, `documentation/*.png|svg|jpg`, FMI 2.0 `model.png`); if a PNG and an SVG of the same name exist, the SVG is shown. SVGs are rendered as plain images, so they cannot run scripts
 - **Contents tree** — ASCII folder tree of the FMU archive contents
 - **Theme integration** — follows your VS Code color theme
 
