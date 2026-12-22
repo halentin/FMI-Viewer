@@ -16,7 +16,7 @@
     "Visualization"
   ],
   "activationEvents": [],
-  "main": "./out/extension.js",
+  "main": "./build/extension.js",
   "contributes": {
     "customEditors": [
       {
@@ -29,10 +29,51 @@
         ],
         "priority": "default"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "fmiview.simulate",
+        "title": "Open Simulation",
+        "icon": "$(play)"
+      },
+      {
+        "command": "fmiview.simulateWithFmpy",
+        "title": "FMI Viewer: Open FMPy web app",
+        "icon": "$(globe)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "fmiview.simulate",
+          "when": "activeCustomEditorId == fmiview.fmuViewer",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "fmiview.simulate",
+          "when": "activeCustomEditorId == fmiview.fmuViewer"
+        },
+        {
+          "command": "fmiview.simulateWithFmpy",
+          "when": "activeCustomEditorId == fmiview.fmuViewer"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "FMI Viewer",
+      "properties": {
+        "fmiviewer.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Python interpreter used for 'Simulate and plot' (python/simulate.py) and the FMPy web app. It needs fmpy; the web app also needs dash-bootstrap-components, plotly and scipy."
+        }
+      }
+    }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
+    "build": "node scripts/copy-assets.js && esbuild src/extension.ts --bundle --outfile=build/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
     "watch": "npm run build -- --watch",
     "pretest": "node test/setup.js && esbuild test/parser.test.ts --bundle --outfile=out/test-parser.js --format=cjs --platform=node",
     "test": "node --test out/test-parser.js",
@@ -46,6 +87,7 @@
     "typescript": "^5.5.0"
   },
   "dependencies": {
+    "plotly.js-dist-min": "2.35.2",
     "sax": "^1.4.1",
     "yauzl": "^3.2.0"
   }
