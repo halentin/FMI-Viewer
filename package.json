@@ -2,7 +2,7 @@
   "name": "fmiviewer",
   "displayName": "FMI Viewer",
   "description": "Quick viewer for FMU files (FMI 2.0 & 3.0)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "halentin",
   "license": "MIT",
   "repository": {
