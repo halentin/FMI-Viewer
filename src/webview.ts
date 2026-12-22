@@ -176,6 +176,14 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
         `<table class="def-table"><thead><tr><th>Name</th><th>Base unit (SI)</th><th>Display units (shown value = factor × x + offset)</th></tr></thead><tbody>${unitRows}</tbody></table>`)
     : "";
 
+  // Log categories: the names an importer can pass to SetDebugLogging
+  const logCategoriesHtml = data.logCategories.length
+    ? definitionSection("logcategories", "Log Categories", data.logCategories.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>Description</th></tr></thead><tbody>${data.logCategories
+          .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.description)}</td></tr>`)
+          .join("")}</tbody></table>`)
+    : "";
+
   // Images from the FMU, grouped by a drop-down (documentation / icon / other); data: URIs in <img>, so an SVG cannot
   // execute scripts
   let imagesHtml = "";
@@ -359,15 +367,17 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .def-table .mono { font-family: var(--vscode-editor-font-family, monospace); }
   .muted { color: var(--vscode-descriptionForeground); }
   .unit-inherited { font-style: italic; color: var(--vscode-descriptionForeground); }
-  .col-name { width: 23%; font-family: var(--vscode-editor-font-family, monospace); }
+  .col-name { width: 18%; font-family: var(--vscode-editor-font-family, monospace); }
   .col-type { width: 10%; }
-  .col-vr { width: 8%; font-family: var(--vscode-editor-font-family, monospace); }
-  .col-dtype { width: 10%; }
-  .col-caus { width: 11%; }
-  .col-var { width: 10%; }
-  .col-start { width: 10%; }
-  .col-unit { width: 7%; }
-  .col-desc { width: 11%; }
+  .col-dtype { width: 9%; }
+  .col-vr { width: 6%; font-family: var(--vscode-editor-font-family, monospace); }
+  .col-caus { width: 10%; }
+  .col-var { width: 9%; }
+  .col-init { width: 7%; }
+  .col-start { width: 8%; }
+  .col-range { width: 8%; }
+  .col-unit { width: 6%; }
+  .col-desc { width: 9%; }
   .copyable { cursor: pointer; }
   .copyable:hover { color: var(--vscode-textLink-foreground); text-decoration: underline; }
   .copy-toast {
@@ -417,6 +427,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${experimentHtml}
   ${typesHtml}
   ${unitsHtml}
+  ${logCategoriesHtml}
   ${imagesHtml}
   ${contentsHtml}
 
@@ -462,7 +473,9 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
               <th class="col-vr" data-sort="vr">VRef <span class="sort-arrow"></span></th>
               <th class="col-caus" data-sort="c">Causality <span class="sort-arrow"></span></th>
               <th class="col-var" data-sort="va">Variability <span class="sort-arrow"></span></th>
+              <th class="col-init" data-sort="ini" title="initial: how the FMU initializes the variable (exact, approx, calculated)">Initial <span class="sort-arrow"></span></th>
               <th class="col-start" data-sort="s">Start <span class="sort-arrow"></span></th>
+              <th class="col-range" data-sort="rg" title="min … max">Range <span class="sort-arrow"></span></th>
               <th class="col-unit" data-sort="u">Unit <span class="sort-arrow"></span></th>
               <th class="col-desc" data-sort="d">Description <span class="sort-arrow"></span></th>
             </tr>
@@ -565,12 +578,14 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       var tr = document.createElement('tr');
       tr.innerHTML =
           '<td class="col-name copyable" title="Click to copy" data-copy="' + e(v.n) + '">' + e(v.n) + '</td>'
-        + '<td class="col-type">' + e(v.t) + '</td>'
+        + '<td class="col-type"' + (v.sht ? ' title="' + e(v.sht) + '"' : '') + '>' + e(v.t) + (v.sh ? '[' + e(v.sh) + ']' : '') + '</td>'
         + '<td class="col-dtype" title="' + e(v.dt) + '">' + e(v.dt) + '</td>'
         + '<td class="col-vr copyable" title="Click to copy" data-copy="' + e(v.vr) + '">' + e(v.vr) + '</td>'
         + '<td class="col-caus" title="' + e(v.c) + '">' + causalityIcon(v.c) + ' ' + e(v.c) + '</td>'
         + '<td class="col-var">' + e(v.va) + '</td>'
+        + '<td class="col-init">' + e(v.ini) + '</td>'
         + '<td class="col-start">' + e(v.s) + '</td>'
+        + '<td class="col-range' + (v.rgi ? ' unit-inherited' : '') + '"' + (v.rgi ? ' title="Range of the declared type ' + e(v.dt) + '"' : '') + '>' + e(v.rg) + '</td>'
         + '<td class="col-unit' + (v.ui ? ' unit-inherited' : '') + '"' + (v.ui ? ' title="Unit of the declared type ' + e(v.dt) + '"' : '') + '>' + e(v.u) + '</td>'
         + '<td class="col-desc" title="' + e(v.d) + '">' + e(v.d) + '</td>';
       frag.appendChild(tr);

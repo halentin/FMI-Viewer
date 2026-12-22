@@ -2,6 +2,7 @@ import * as yauzl from "yauzl";
 import * as sax from "sax";
 import { FmuImage, MAX_IMAGES, pickImageEntries, toImage } from "./images";
 import { TypeProps, inheritUnits, typeProps } from "./typesUnits";
+import { Dimension, inheritLimits } from "./variableColumns";
 
 export interface Variable {
   name: string;
@@ -16,7 +17,12 @@ export interface Variable {
   /** True if `unit` was not set on the variable but taken from its declaredType. */
   unitFromType?: boolean;
   declaredType?: string;
-  dimensions?: string[];
+  /** Lower and upper bound; a bound that is not set on the variable is taken from its declaredType. */
+  min?: string;
+  max?: string;
+  limitsFromType?: boolean;
+  /** FMI 3.0 array: one entry per dimension. */
+  dimensions?: Dimension[];
 }
 
 export interface TypeDefinition extends TypeProps {
@@ -62,6 +68,8 @@ export interface FmuData {
   unitDefinitions: UnitDefinition[];
   zipEntries: string[];
   images: FmuImage[];
+  /** `<LogCategories>`: the categories an importer can enable with fmi{2,3}SetDebugLogging. */
+  logCategories: { name: string; description?: string }[];
 }
 
 // FMI 3.0 variable type element names
@@ -184,6 +192,7 @@ function parseModelDescription(xml: string): FmuData {
     unitDefinitions: [],
     zipEntries: [],
     images: [],
+    logCategories: [],
   };
 
   const parser = sax.parser(true, { trim: true });
@@ -290,6 +299,8 @@ function parseModelDescription(xml: string): FmuData {
           currentScalarVariable.start = attrs.start;
           currentScalarVariable.unit = attrs.unit;
           currentScalarVariable.declaredType = attrs.declaredType;
+          currentScalarVariable.min = attrs.min;
+          currentScalarVariable.max = attrs.max;
         }
       } else {
         // FMI 3.0: Variable type IS the element
@@ -306,6 +317,8 @@ function parseModelDescription(xml: string): FmuData {
             description: attrs.description,
             unit: attrs.unit,
             declaredType: attrs.declaredType,
+            min: attrs.min,
+            max: attrs.max,
           };
           data.variables.push(variable);
         } else if (tag === "Dimension") {
@@ -313,9 +326,7 @@ function parseModelDescription(xml: string): FmuData {
           const lastVar = data.variables[data.variables.length - 1];
           if (lastVar) {
             if (!lastVar.dimensions) lastVar.dimensions = [];
-            lastVar.dimensions.push(
-              attrs.start || attrs.valueReference || "",
-            );
+            lastVar.dimensions.push({ start: attrs.start, valueReference: attrs.valueReference });
           }
         } else if (tag === "Start" && data.variables.length > 0) {
           // FMI 3.0 <Start value="..."/> for String/Binary
@@ -325,6 +336,11 @@ function parseModelDescription(xml: string): FmuData {
           }
         }
       }
+    }
+
+    // Log categories (same element in FMI 2.0 and 3.0)
+    if (tag === "Category" && stack.length >= 2 && stack[stack.length - 2] === "LogCategories") {
+      data.logCategories.push({ name: attrs.name || "", description: attrs.description });
     }
 
     // Type definitions
@@ -416,5 +432,6 @@ function parseModelDescription(xml: string): FmuData {
 
   parser.write(xml).close();
   inheritUnits(data.variables, data.typeDefinitions);
+  inheritLimits(data.variables, data.typeDefinitions);
   return data;
 }
