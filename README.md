@@ -73,15 +73,22 @@ npm run test:python
 
 GitHub Actions (`.github/workflows/test.yml`, ubuntu-latest) runs the build, `npm test` and `npm run test:python` with `fmpy` on every push and pull request. The job fails if a test fails or if the Python tests are skipped.
 
-### Release
+## Release
 
-Raise `version` in `package.json`, commit, then push a tag with that version:
+A release is a GitHub release with the installable `fmiviewer-<version>.vsix` attached. It is created by `.github/workflows/release.yml` when a version tag is pushed:
 
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
+1. Raise `version` in `package.json` (for example `npm version minor --no-git-tag-version`) and commit it.
+2. Create a tag `v<version>` on that commit and push it. The tag must match `package.json`, otherwise the workflow stops:
 
-`.github/workflows/release.yml` runs all tests, checks that the tag matches `package.json`, builds the extension, packages `fmiviewer-<version>.vsix` and creates a GitHub release with the `.vsix` attached. Versions with a suffix (`0.2.0-rc.1`) become pre-releases. The release does not publish to the VS Code Marketplace.
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+3. The workflow runs all unit tests (TypeScript and the Python tests with `fmpy`), builds the extension, packages the `.vsix` and creates the release with generated release notes. If a test fails there is no release. A version with a suffix (`0.2.0-rc.1`) becomes a pre-release.
+4. Download `fmiviewer-<version>.vsix` from the release page and install it with `code --install-extension fmiviewer-<version>.vsix`.
+
+The `.vsix` can also be built locally: `npm run build && npx @vscode/vsce package`. The release workflow does not publish to the VS Code Marketplace; the publisher uploads the `.vsix` there separately (on the Marketplace management page or with `vsce publish`).
 
 ## AI Disclosure
 Parts of this codebase were generated or co-authored with the assistance of AI tools (Claude Code).
