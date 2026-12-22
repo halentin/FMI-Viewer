@@ -23,6 +23,13 @@ export class FmuEditorProvider implements vscode.CustomReadonlyEditorProvider {
     _token: vscode.CancellationToken,
   ): Promise<void> {
     webviewPanel.webview.options = { enableScripts: true };
+    webviewPanel.webview.onDidReceiveMessage((msg) => {
+      if (msg?.type === "openSimulation") {
+        vscode.commands.executeCommand("fmiview.simulate", document.uri);
+      } else if (msg?.type === "openDocumentation") {
+        vscode.commands.executeCommand("fmiview.openDocumentation", document.uri);
+      }
+    });
 
     try {
       const data = await parseFmu(document.uri.fsPath);

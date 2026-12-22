@@ -1,3 +1,4 @@
+import { IMAGE_GROUPS } from "./images";
 import { FmuData } from "./fmuParser";
 
 function esc(s: string | undefined): string {
@@ -140,6 +141,30 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     }
   }
 
+  // Images from the FMU, grouped by a drop-down (documentation / icon / other); data: URIs in <img>, so an SVG cannot
+  // execute scripts
+  let imagesHtml = "";
+  if (data.images.length > 0) {
+    const groups = IMAGE_GROUPS.map((g) => ({ ...g, n: data.images.filter((im) => im.group === g.id).length })).filter(
+      (g) => g.n > 0,
+    );
+    const options = [`<option value="all">All (${data.images.length})</option>`]
+      .concat(groups.map((g) => `<option value="${g.id}">${g.label} (${g.n})</option>`))
+      .join("");
+    imagesHtml = `<div class="section">
+      <h2 class="section-header" data-section="images">Images (${data.images.length})</h2>
+      <div class="section-body" id="images">
+        <label class="image-filter">Show <select id="imageGroup">${options}</select></label>
+        <div class="fmu-images">${data.images
+          .map(
+            (im) =>
+              `<figure data-group="${im.group}"><img src="${im.dataUri}" alt="${esc(im.path)}"><figcaption>${esc(im.path)}</figcaption></figure>`,
+          )
+          .join("")}</div>
+      </div>
+    </div>`;
+  }
+
   // Contents — ASCII tree, collapsed by default
   let contentsHtml = "";
   const nonDirEntries = data.zipEntries.filter((e) => !e.endsWith("/"));
@@ -151,6 +176,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     </div>`;
   }
 
+  const hasDocumentation = data.zipEntries.includes("documentation/index.html");
   const varCount = data.variables.length;
   const formattedTime = formatDateTime(data.generationDateAndTime);
 
@@ -159,7 +185,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <style nonce="${nonce}">
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -175,6 +201,13 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   h3 { font-size: 0.95em; margin-bottom: 4px; font-weight: 600; }
   .header { margin-bottom: 20px; }
   .header-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .header-actions { margin-left: auto; display: flex; flex-direction: column; gap: 6px; }
+  .sim-btn {
+    padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
+    background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+    font: inherit;
+  }
+  .sim-btn:hover { background: var(--vscode-button-hoverBackground); }
   .meta { color: var(--vscode-descriptionForeground); font-size: 0.9em; margin-top: 4px; }
   .meta span { margin-right: 16px; }
   .badge {
@@ -184,6 +217,12 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .fmi2 { background: #2d5f9a; color: #fff; }
   .fmi3 { background: #1a8a4a; color: #fff; }
   .section { margin-bottom: 16px; }
+  .image-filter { display: inline-block; margin-bottom: 10px; font-size: 12px; }
+  .image-filter select { margin-left: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, #888); padding: 2px 6px; }
+  .fmu-images { display: flex; flex-wrap: wrap; gap: 16px; }
+  .fmu-images figure { margin: 0; max-width: 100%; }
+  .fmu-images img { max-width: 100%; max-height: 360px; background: #fff; border: 1px solid var(--vscode-panel-border, #888); border-radius: 4px; }
+  .fmu-images figcaption { font-size: 11px; opacity: 0.7; margin-top: 4px; }
   .section-header {
     cursor: pointer; user-select: none; padding: 6px 0;
     border-bottom: 1px solid var(--vscode-widget-border, #444);
@@ -306,6 +345,10 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     <div class="header-row">
       <h1>${esc(data.modelName)}</h1>
       ${versionBadge}
+      <div class="header-actions">
+        ${hasDocumentation ? `<button id="openDocumentation" class="sim-btn" title="Show documentation/index.html in the Simple Browser of VS Code (default browser if that fails)">&#127760; Open Documentation</button>` : ""}
+        <button id="openSimulation" class="sim-btn">&#9654; Open Simulation</button>
+      </div>
     </div>
     ${data.description ? `<div class="meta"><span>${esc(data.description)}</span></div>` : ""}
     <div class="meta">
@@ -330,6 +373,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${data.platforms.length > 0 ? `<div class="section"><h2 class="section-header" data-section="platforms">Platforms (${data.platforms.length})</h2><div class="section-body" id="platforms">${platformsHtml}</div></div>` : ""}
 
   ${experimentHtml}
+  ${imagesHtml}
   ${contentsHtml}
 
   <div class="section">
@@ -388,6 +432,24 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 
 <script nonce="${nonce}">
 (function() {
+  var vscodeApi = acquireVsCodeApi();
+  document.getElementById('openSimulation').addEventListener('click', function() {
+    vscodeApi.postMessage({ type: 'openSimulation' });
+  });
+  var openDocumentation = document.getElementById('openDocumentation');
+  if (openDocumentation) {
+    openDocumentation.addEventListener('click', function() {
+      vscodeApi.postMessage({ type: 'openDocumentation' });
+    });
+  }
+  var imageGroup = document.getElementById('imageGroup');
+  if (imageGroup) {
+    imageGroup.addEventListener('change', function() {
+      document.querySelectorAll('.fmu-images figure').forEach(function(f) {
+        f.style.display = (imageGroup.value === 'all' || f.dataset.group === imageGroup.value) ? '' : 'none';
+      });
+    });
+  }
   var ALL_VARS = [];
   var filtered = [];
   var sortKey = null;
