@@ -3,6 +3,7 @@ import * as sax from "sax";
 import { FmuImage, MAX_IMAGES, pickImageEntries, toImage } from "./images";
 import { TypeProps, inheritUnits, typeProps } from "./typesUnits";
 import { Dimension, inheritLimits } from "./variableColumns";
+import { ClockAttributes, clockAttributes, parseClockRefs } from "./clocks";
 
 export interface Variable {
   name: string;
@@ -23,6 +24,10 @@ export interface Variable {
   limitsFromType?: boolean;
   /** FMI 3.0 array: one entry per dimension. */
   dimensions?: Dimension[];
+  /** FMI 3.0: valueReferences of the clocks this variable is clocked by (`clocks="1001 1002"`). */
+  clocks?: string[];
+  /** FMI 3.0 `<Clock>` variables: interval, shift and priority. */
+  clock?: ClockAttributes;
 }
 
 export interface TypeDefinition extends TypeProps {
@@ -319,6 +324,8 @@ function parseModelDescription(xml: string): FmuData {
             declaredType: attrs.declaredType,
             min: attrs.min,
             max: attrs.max,
+            clocks: parseClockRefs(attrs.clocks),
+            clock: tag === "Clock" ? clockAttributes(attrs) : undefined,
           };
           data.variables.push(variable);
         } else if (tag === "Dimension") {

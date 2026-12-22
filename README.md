@@ -14,6 +14,7 @@ A VS Code extension for quick inspection of FMU files (Functional Mock-up Interf
 - **Types & units** — the *Type Definitions* (FMI 2.0 `SimpleType`, FMI 3.0 `Float64Type`, `EnumerationType`, ... with quantity, unit, min, max, nominal and enumeration items) and *Units* (base unit in SI exponents, display units with their conversion) of the FMU. In the variable table the new column *Declared Type* shows the `declaredType`, and a variable without its own unit shows the unit of its declared type (in italics)
 - **More variable columns** — *Initial* (`exact`, `approx` or `calculated`: how the FMU initializes the variable), *Range* (`min … max`; a bound that is not set on the variable is taken from its declared type, in italics) and, for FMI 3.0 arrays, the shape in the Type column (`Float64[3×3]`; a size given by a structural parameter is resolved to its start value, the tooltip names the parameters)
 - **Log categories** — the `LogCategories` of the FMU with their descriptions, the names an importer can enable for debug logging
+- **Clocks (FMI 3.0)** — each `Clock` variable with its interval variability, interval, shift, priority, related clocks (`clocks` attribute of a clock) and the variables it clocks
 
   ![Variable browser](https://raw.githubusercontent.com/halentin/FMI-Viewer/main/images/variable_browser.png)
 

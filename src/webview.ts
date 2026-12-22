@@ -1,4 +1,5 @@
 import { IMAGE_GROUPS } from "./images";
+import { buildClocks, formatInterval, formatShift } from "./clocks";
 import { formatBaseUnit, formatDisplayUnit } from "./typesUnits";
 import { FmuData } from "./fmuParser";
 
@@ -181,6 +182,18 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     ? definitionSection("logcategories", "Log Categories", data.logCategories.length,
         `<table class="def-table"><thead><tr><th>Name</th><th>Description</th></tr></thead><tbody>${data.logCategories
           .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.description)}</td></tr>`)
+          .join("")}</tbody></table>`)
+    : "";
+
+  // Clocks (FMI 3.0): each clock with the variables it clocks
+  const clocks = buildClocks(data.variables);
+  const clocksHtml = clocks.length
+    ? definitionSection("clocks", "Clocks", clocks.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>VRef</th><th>Causality</th><th>Interval variability</th><th>Interval</th><th>Shift</th><th>Priority</th><th>Related clocks</th><th>Clocked variables</th></tr></thead><tbody>${clocks
+          .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td class="mono">${esc(c.valueReference)}</td><td>${esc(c.causality)}</td>`
+            + `<td>${esc(c.attributes.intervalVariability)}</td><td>${esc(formatInterval(c.attributes))}</td><td>${esc(formatShift(c.attributes))}</td>`
+            + `<td>${esc(c.attributes.priority)}</td><td>${c.relatedClocks.map((n) => esc(n)).join(", ")}</td>`
+            + `<td>${c.members.map((m) => `<span class="mono">${esc(m.name)}</span>${m.causality ? ` <span class="muted">(${esc(m.causality)})</span>` : ""}`).join("<br>")}</td></tr>`)
           .join("")}</tbody></table>`)
     : "";
 
@@ -428,6 +441,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${typesHtml}
   ${unitsHtml}
   ${logCategoriesHtml}
+  ${clocksHtml}
   ${imagesHtml}
   ${contentsHtml}
 
