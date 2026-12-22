@@ -66,8 +66,6 @@ Tests download the [Reference FMUs](https://github.com/modelica/Reference-FMUs) 
 npm test
 ```
 
-`test/fmus/ExampleImages.fmu` is a minimal FMU without binaries that carries the example images from `test/images/` (PNG, JPG, JPEG, GIF, SVG) in the Documentation, Icon and Other groups, to try the image section: `code --extensionDevelopmentPath=. test/fmus/ExampleImages.fmu`. Rebuild it with `node test/make-example-fmu.js`.
-
 The simulation script `python/simulate.py` has its own tests. They need `fmpy` in the Python used and the Reference FMUs from `npm test`; otherwise they are skipped:
 
 ```sh
