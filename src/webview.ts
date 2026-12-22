@@ -175,6 +175,12 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   h3 { font-size: 0.95em; margin-bottom: 4px; font-weight: 600; }
   .header { margin-bottom: 20px; }
   .header-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sim-btn {
+    margin-left: auto; padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
+    background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+    font: inherit;
+  }
+  .sim-btn:hover { background: var(--vscode-button-hoverBackground); }
   .meta { color: var(--vscode-descriptionForeground); font-size: 0.9em; margin-top: 4px; }
   .meta span { margin-right: 16px; }
   .badge {
@@ -306,6 +312,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     <div class="header-row">
       <h1>${esc(data.modelName)}</h1>
       ${versionBadge}
+      <button id="openSimulation" class="sim-btn">&#9654; Open Simulation</button>
     </div>
     ${data.description ? `<div class="meta"><span>${esc(data.description)}</span></div>` : ""}
     <div class="meta">
@@ -388,6 +395,10 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 
 <script nonce="${nonce}">
 (function() {
+  var vscodeApi = acquireVsCodeApi();
+  document.getElementById('openSimulation').addEventListener('click', function() {
+    vscodeApi.postMessage({ type: 'openSimulation' });
+  });
   var ALL_VARS = [];
   var filtered = [];
   var sortKey = null;
