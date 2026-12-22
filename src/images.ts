@@ -1,14 +1,23 @@
 /** Images shipped inside an FMU (icon, diagrams, result plots). Pure helpers, no vscode import, so tests can load them. */
 
+export type ImageGroup = "documentation" | "icon" | "other";
+
+export const IMAGE_GROUPS: { id: ImageGroup; label: string }[] = [
+  { id: "documentation", label: "Documentation" },
+  { id: "icon", label: "Icon" },
+  { id: "other", label: "Other" },
+];
+
 export interface FmuImage {
   /** Path inside the FMU archive. */
   path: string;
+  group: ImageGroup;
   /** `data:` URI with the file content; shown through an <img> tag, so an SVG cannot run scripts. */
   dataUri: string;
 }
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-export const MAX_IMAGES = 20;
+export const MAX_IMAGES = 100;
 
 const MIME: Record<string, string> = {
   png: "image/png",
@@ -23,24 +32,26 @@ function extension(entry: string): string {
 }
 
 /**
- * The archive entries to show: PNG/SVG/JPEG files in `documentation/` and `terminalsAndIcons/`, and `model.png`
- * (FMI 2.0 icon). FMI 3.0 requires the PNG whenever an SVG exists; if both exist for the same name the SVG is shown
- * (better quality) and the PNG is skipped. Sorted by path, at most MAX_IMAGES.
+ * Group of an archive entry: `terminalsAndIcons/` (and the FMI 2.0 icon `model.png` in the archive root) is the icon,
+ * `documentation/` is documentation, anything else is "other".
  */
+export function imageGroup(entry: string): ImageGroup {
+  if (entry.startsWith("terminalsAndIcons/") || entry === "model.png") return "icon";
+  if (entry.startsWith("documentation/")) return "documentation";
+  return "other";
+}
+
+/** All image files of the archive (png, svg, jpg, jpeg), also if a PNG and an SVG exist for the same name. Sorted. */
 export function pickImageEntries(entries: string[]): string[] {
-  const candidates = entries.filter((e) => {
-    if (e.endsWith("/") || !(extension(e) in MIME)) return false;
-    return e.startsWith("documentation/") || e.startsWith("terminalsAndIcons/") || e === "model.png";
-  });
-  const bySvg = new Set(candidates.filter((e) => extension(e) === "svg").map((e) => e.slice(0, -4)));
-  return candidates
-    .filter((e) => extension(e) === "svg" || !bySvg.has(e.slice(0, e.lastIndexOf("."))))
-    .sort()
-    .slice(0, MAX_IMAGES);
+  return entries.filter((e) => !e.endsWith("/") && extension(e) in MIME).sort();
 }
 
 export function toImage(entry: string, content: Buffer): FmuImage | null {
   const mime = MIME[extension(entry)];
   if (!mime || content.length === 0 || content.length > MAX_IMAGE_BYTES) return null;
-  return { path: entry, dataUri: `data:${mime};base64,${content.toString("base64")}` };
+  return {
+    path: entry,
+    group: imageGroup(entry),
+    dataUri: `data:${mime};base64,${content.toString("base64")}`,
+  };
 }

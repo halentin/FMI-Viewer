@@ -1,3 +1,4 @@
+import { IMAGE_GROUPS } from "./images";
 import { FmuData } from "./fmuParser";
 
 function esc(s: string | undefined): string {
@@ -140,17 +141,27 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     }
   }
 
-  // Images from the FMU (icon, diagrams); data: URIs in <img>, so an SVG cannot execute scripts
+  // Images from the FMU, grouped by a drop-down (documentation / icon / other); data: URIs in <img>, so an SVG cannot
+  // execute scripts
   let imagesHtml = "";
   if (data.images.length > 0) {
+    const groups = IMAGE_GROUPS.map((g) => ({ ...g, n: data.images.filter((im) => im.group === g.id).length })).filter(
+      (g) => g.n > 0,
+    );
+    const options = [`<option value="all">All (${data.images.length})</option>`]
+      .concat(groups.map((g) => `<option value="${g.id}">${g.label} (${g.n})</option>`))
+      .join("");
     imagesHtml = `<div class="section">
       <h2 class="section-header" data-section="images">Images (${data.images.length})</h2>
-      <div class="section-body" id="images"><div class="fmu-images">${data.images
-        .map(
-          (im) =>
-            `<figure><img src="${im.dataUri}" alt="${esc(im.path)}"><figcaption>${esc(im.path)}</figcaption></figure>`,
-        )
-        .join("")}</div></div>
+      <div class="section-body" id="images">
+        <label class="image-filter">Show <select id="imageGroup">${options}</select></label>
+        <div class="fmu-images">${data.images
+          .map(
+            (im) =>
+              `<figure data-group="${im.group}"><img src="${im.dataUri}" alt="${esc(im.path)}"><figcaption>${esc(im.path)}</figcaption></figure>`,
+          )
+          .join("")}</div>
+      </div>
     </div>`;
   }
 
@@ -204,6 +215,8 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .fmi2 { background: #2d5f9a; color: #fff; }
   .fmi3 { background: #1a8a4a; color: #fff; }
   .section { margin-bottom: 16px; }
+  .image-filter { display: inline-block; margin-bottom: 10px; font-size: 12px; }
+  .image-filter select { margin-left: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, #888); padding: 2px 6px; }
   .fmu-images { display: flex; flex-wrap: wrap; gap: 16px; }
   .fmu-images figure { margin: 0; max-width: 100%; }
   .fmu-images img { max-width: 100%; max-height: 360px; background: #fff; border: 1px solid var(--vscode-panel-border, #888); border-radius: 4px; }
@@ -418,6 +431,14 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   document.getElementById('openSimulation').addEventListener('click', function() {
     vscodeApi.postMessage({ type: 'openSimulation' });
   });
+  var imageGroup = document.getElementById('imageGroup');
+  if (imageGroup) {
+    imageGroup.addEventListener('change', function() {
+      document.querySelectorAll('.fmu-images figure').forEach(function(f) {
+        f.style.display = (imageGroup.value === 'all' || f.dataset.group === imageGroup.value) ? '' : 'none';
+      });
+    });
+  }
   var ALL_VARS = [];
   var filtered = [];
   var sortKey = null;
