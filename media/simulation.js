@@ -113,9 +113,24 @@
     document.querySelectorAll("#startValues input[data-name]").forEach(function (i) { start[i.getAttribute("data-name")] = i.value; });
     $("simulate").disabled = true;
     setStatus("Simulating...");
-    vscode.postMessage({ type: "simulate", stopTime: $("stopTime").value, outputInterval: $("interval").value, startValues: start });
+    vscode.postMessage({ type: "simulate", stopTime: $("stopTime").value, outputInterval: $("interval").value, interfaceType: $("interfaceType").value, solver: $("solver").value, stepSize: $("stepSize").value, startValues: start });
   });
   $("filter").addEventListener("input", renderSignals);
+
+  var INTERFACE_LABELS = { CoSimulation: "Co-Simulation", ModelExchange: "Model Exchange" };
+  var declared = [];
+  // Solver and step size only apply to Model Exchange (and the step size to Euler); for Co-Simulation the output
+  // interval is the communication step.
+  function updateOptions() {
+    var choice = $("interfaceType").value;
+    var type = choice !== "auto" ? choice : (declared.indexOf("CoSimulation") >= 0 ? "CoSimulation" : "ModelExchange");
+    var me = type === "ModelExchange";
+    $("solver").disabled = !me;
+    $("stepSize").disabled = !me || $("solver").value !== "Euler";
+    $("interval").title = me ? "Distance of the recorded points" : "Co-Simulation: communication step size";
+  }
+  $("interfaceType").addEventListener("change", updateOptions);
+  $("solver").addEventListener("change", updateOptions);
 
   window.addEventListener("message", function (event) {
     var m = event.data;
@@ -124,6 +139,13 @@
       selected = {};
       m.defaultSelected.forEach(function (n) { selected[n] = true; });
       $("stopTime").value = m.stopTime;
+      declared = m.interfaces || [];
+      var sel = $("interfaceType");
+      sel.innerHTML = "";
+      var auto = declared.indexOf("CoSimulation") >= 0 ? "Co-Simulation" : "Model Exchange";
+      sel.appendChild(el("option", { value: "auto", text: "Auto (" + auto + ")" }));
+      declared.forEach(function (t) { sel.appendChild(el("option", { value: t, text: INTERFACE_LABELS[t] })); });
+      updateOptions();
       $("title").textContent = m.title;
       renderStartValues(m.startValues);
       renderSignals();

@@ -54,6 +54,21 @@ class SimulateTest(unittest.TestCase):
         result = run(self.request(startValues={"nope": "1"}))
         self.assertIn("unknown variable", result["error"])
 
+    def test_model_exchange_with_euler_and_step_size(self):
+        result = run(self.request(fmiType="ModelExchange", solver="Euler", stepSize=0.01, outputInterval=0.1))
+        self.assertNotIn("error", result)
+        self.assertAlmostEqual(result["time"][1] - result["time"][0], 0.1)
+
+    def test_euler_needs_an_output_interval_that_is_a_multiple_of_the_step(self):
+        result = run(self.request(fmiType="ModelExchange", solver="Euler", stepSize=0.03, outputInterval=0.1))
+        self.assertIn("multiple of step_size", result["error"])
+
+    def test_co_simulation_and_cvode_both_run(self):
+        for options in ({"fmiType": "CoSimulation"}, {"fmiType": "ModelExchange", "solver": "CVode"}):
+            result = run(self.request(**options))
+            self.assertNotIn("error", result, options)
+            self.assertAlmostEqual(result["time"][-1], 1.0)
+
     def test_missing_fmu_is_an_error(self):
         result = run(self.request(fmu=os.path.join(ROOT, "does-not-exist.fmu")))
         self.assertIn("error", result)

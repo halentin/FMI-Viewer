@@ -3,7 +3,9 @@
 
 Reads one JSON request from stdin:
   {"fmu": path, "stopTime": s, "outputInterval": s | null,
-   "startValues": {name: "value"}, "variables": [name, ...]}
+   "startValues": {name: "value"}, "variables": [name, ...],
+   "fmiType": "CoSimulation" | "ModelExchange" (optional), "solver": "CVode" | "Euler" (optional, Model Exchange),
+   "stepSize": s (optional, fixed step of Euler)}
 Writes a line "RESULT:<json>" to stdout (other output of FMPy or the FMU is ignored):
   {"time": [...], "series": {name: [...]}, "units": {name: unit}}   or   {"error": "..."}
 """
@@ -55,12 +57,20 @@ def main():
                 start_values[name] = convert(text, variables[name].type)
         names = [n for n in request["variables"] if n in variables]
 
+        options = {}
+        if request.get("fmiType"):
+            options["fmi_type"] = request["fmiType"]
+        if request.get("solver"):
+            options["solver"] = request["solver"]
+        if request.get("stepSize"):
+            options["step_size"] = float(request["stepSize"])
         result = simulate_fmu(
             request["fmu"],
             stop_time=float(request["stopTime"]),
             output_interval=request.get("outputInterval") or None,
             start_values=start_values,
             output=names,
+            **options,
         )
         series = {n: [clean(x) for x in result[n].tolist()] for n in result.dtype.names if n != "time"}
         units = {}

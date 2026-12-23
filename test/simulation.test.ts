@@ -3,6 +3,7 @@ import * as assert from "node:assert/strict";
 import * as path from "node:path";
 import { parseFmu, Variable } from "../src/fmuParser";
 import { plottable, startValueVariables } from "../src/simulationVariables";
+import { declaredInterfaces, effectiveInterface, parseSimulationOptions } from "../src/simulationOptions";
 
 function v(name: string, type: string, causality?: string, initial?: string): Variable {
   return { name, valueReference: "0", type, causality, initial };
@@ -63,5 +64,50 @@ describe("on a Reference FMU", () => {
     const offered = startValueVariables(variables);
     assert.equal(new Set(offered).size, offered.length);
     assert.ok(offered.every((n) => names.has(n)));
+  });
+});
+
+describe("simulation options (interface type, solver, step size)", () => {
+  const both = ["CoSimulation", "ModelExchange"];
+
+  it("lists the declared interfaces", () => {
+    assert.deepEqual(declaredInterfaces({ coSimulation: {}, modelExchange: {} }), both);
+    assert.deepEqual(declaredInterfaces({ modelExchange: {} }), ["ModelExchange"]);
+    assert.deepEqual(declaredInterfaces({}), []);
+  });
+
+  it("Auto means Co-Simulation if declared, else Model Exchange (as FMPy)", () => {
+    assert.equal(effectiveInterface("auto", both), "CoSimulation");
+    assert.equal(effectiveInterface("auto", ["ModelExchange"]), "ModelExchange");
+    assert.equal(effectiveInterface("auto", []), undefined);
+    assert.equal(effectiveInterface("ModelExchange", both), "ModelExchange");
+  });
+
+  it("passes nothing on for Auto with a Co-Simulation FMU, even if solver and step size are filled in", () => {
+    assert.deepEqual(parseSimulationOptions({ interfaceType: "auto", solver: "Euler", stepSize: "0.01" }, both), { options: {} });
+  });
+
+  it("passes solver and step size for Model Exchange with Euler", () => {
+    assert.deepEqual(parseSimulationOptions({ interfaceType: "ModelExchange", solver: "Euler", stepSize: "0.001" }, both), {
+      options: { fmiType: "ModelExchange", solver: "Euler", stepSize: 0.001 },
+    });
+  });
+
+  it("drops the step size for CVode and for an empty field", () => {
+    assert.deepEqual(parseSimulationOptions({ interfaceType: "ModelExchange", solver: "CVode", stepSize: "0.5" }, both), {
+      options: { fmiType: "ModelExchange", solver: "CVode" },
+    });
+    assert.deepEqual(parseSimulationOptions({ interfaceType: "auto", solver: "Euler", stepSize: " " }, ["ModelExchange"]), {
+      options: { solver: "Euler" },
+    });
+  });
+
+  it("rejects what the FMU or FMPy cannot do", () => {
+    assert.match((parseSimulationOptions({ interfaceType: "CoSimulation" }, ["ModelExchange"]) as { error: string }).error, /does not declare Co-Simulation/);
+    assert.match((parseSimulationOptions({ interfaceType: "Foo" }, both) as { error: string }).error, /Unknown interface/);
+    assert.match((parseSimulationOptions({ interfaceType: "ModelExchange", solver: "RK4" }, both) as { error: string }).error, /Unknown solver/);
+    assert.match((parseSimulationOptions({ interfaceType: "ModelExchange", solver: "Euler", stepSize: "-1" }, both) as { error: string }).error, /positive/);
+    assert.match((parseSimulationOptions({ interfaceType: "ModelExchange", solver: "Euler", stepSize: "abc" }, both) as { error: string }).error, /positive/);
+    assert.match((parseSimulationOptions({}, []) as { error: string }).error, /neither/);
   });
 });

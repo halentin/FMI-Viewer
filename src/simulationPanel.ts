@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { parseFmu } from "./fmuParser";
 import { runPython } from "./pythonBridge";
 import { plottable, startValueVariables } from "./simulationVariables";
+import { declaredInterfaces, parseSimulationOptions } from "./simulationOptions";
 
 /**
  * "Simulate and plot": a webview panel with start values, a Simulate button and a Plotly chart whose signals are
@@ -42,6 +43,9 @@ export async function simulateAndPlot(context: vscode.ExtensionContext, arg?: un
   <h3 id="title"></h3>
   <div class="row"><label for="stopTime">Stop time [s]</label><input type="text" id="stopTime"></div>
   <div class="row"><label for="interval">Output interval [s]</label><input type="text" id="interval" placeholder="auto"></div>
+  <div class="row"><label for="interfaceType">Interface</label><select id="interfaceType"></select></div>
+  <div class="row"><label for="solver">Solver (Model Exchange)</label><select id="solver"><option value="CVode">CVode</option><option value="Euler">Euler</option></select></div>
+  <div class="row"><label for="stepSize">Step size [s] (Euler)</label><input type="text" id="stepSize" placeholder="auto"></div>
   <div class="row"><button id="simulate">Simulate</button><span id="status"></span></div>
   <details open><summary>Start values</summary><div id="startValues"></div></details>
   <details open><summary>Signals to plot</summary>
@@ -58,13 +62,15 @@ export async function simulateAndPlot(context: vscode.ExtensionContext, arg?: un
 </body></html>`;
 
   const stopTime = data.defaultExperiment?.stopTime ?? "10";
+  const declared = declaredInterfaces(data);
   const known = new Set(signals.map((s) => s.name));
-  panel.webview.onDidReceiveMessage(async (msg: { type: string; stopTime?: string; outputInterval?: string; startValues?: Record<string, string> }) => {
+  panel.webview.onDidReceiveMessage(async (msg: { type: string; stopTime?: string; outputInterval?: string; interfaceType?: string; solver?: string; stepSize?: string; startValues?: Record<string, string> }) => {
     if (msg.type === "ready") {
       web.postMessage({
         type: "init",
         title: data.modelName,
         stopTime,
+        interfaces: declared,
         signals: signals.map((v) => ({
           name: v.name,
           type: v.type,
@@ -83,6 +89,11 @@ export async function simulateAndPlot(context: vscode.ExtensionContext, arg?: un
         web.postMessage({ type: "error", message: "Stop time and output interval must be positive numbers." });
         return;
       }
+      const parsed = parseSimulationOptions(msg, declared);
+      if ("error" in parsed) {
+        web.postMessage({ type: "error", message: parsed.error });
+        return;
+      }
       const values: Record<string, string> = {};
       for (const [name, value] of Object.entries(msg.startValues ?? {})) {
         if (editable.has(name)) values[name] = String(value); // only variables that were offered
@@ -92,7 +103,7 @@ export async function simulateAndPlot(context: vscode.ExtensionContext, arg?: un
         const result = await runPython(
           python,
           path.join(context.extensionUri.fsPath, "python", "simulate.py"),
-          { fmu: fmuPath, stopTime: stop, outputInterval: interval, startValues: values, variables: [...known] },
+          { fmu: fmuPath, stopTime: stop, outputInterval: interval, startValues: values, variables: [...known], ...parsed.options },
           { timeoutMs: SIMULATION_TIMEOUT_MS, what: "the simulation" },
         );
         web.postMessage({ type: "result", ...result });

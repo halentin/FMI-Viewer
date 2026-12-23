@@ -20,3 +20,5 @@ button:disabled { opacity: 0.5; cursor: default; }
 #status.error { color: var(--vscode-errorForeground); white-space: pre-wrap; display: block; margin: 6px 0 0; }
 #hint { opacity: 0.7; padding: 24px; }
 .note { opacity: 0.7; font-size: 0.9em; margin: 6px 0; }
+.row select { width: 120px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, #888); }
+.row input:disabled, .row select:disabled { opacity: 0.5; }
