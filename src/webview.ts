@@ -2,6 +2,7 @@ import { IMAGE_GROUPS } from "./images";
 import { formatSize, listViewableFiles } from "./archiveFiles";
 import { buildClocks, formatInterval, formatShift } from "./clocks";
 import { formatBaseUnit, formatDisplayUnit } from "./typesUnits";
+import { renderBlockDiagramMermaid, renderBlockDiagramSvg } from "./blockDiagram";
 import { FmuData } from "./fmuParser";
 
 /** A collapsible section; collapsed if it has more than 12 entries. */
@@ -242,6 +243,26 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     </div>`;
   }
 
+  // Block diagram: the FMU as a box with its inputs/outputs as ports; collapsed by default
+  const diagramInfo = {
+    modelName: data.modelName,
+    fmiVersion: data.fmiVersion,
+    interfaces: [
+      data.coSimulation ? "Co-Simulation" : "",
+      data.modelExchange ? "Model Exchange" : "",
+      data.scheduledExecution ? "Scheduled Execution" : "",
+    ].filter(Boolean),
+  };
+  const diagramHtml = data.variables.length
+    ? `<div class="section">
+      <h2 class="section-header collapsed" data-section="blockdiagram">Block Diagram</h2>
+      <div class="section-body hidden" id="blockdiagram">
+        <div class="bd-wrap">${renderBlockDiagramSvg(diagramInfo, data.variables)}</div>
+        <details class="bd-mermaid"><summary>Mermaid source</summary><pre class="file-tree">${esc(renderBlockDiagramMermaid(diagramInfo, data.variables))}</pre></details>
+      </div>
+    </div>`
+    : "";
+
   const hasDocumentation = data.zipEntries.includes("documentation/index.html");
   const varCount = data.variables.length;
   const formattedTime = formatDateTime(data.generationDateAndTime);
@@ -300,6 +321,19 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .section-header.collapsed::before { transform: rotate(-90deg); }
   .section-body { padding: 8px 0; }
   .section-body.hidden { display: none; }
+  .bd-wrap { overflow: auto; padding: 4px 0; }
+  .bd-svg { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; max-width: none; }
+  .bd-box { fill: var(--vscode-editor-background); stroke: var(--vscode-focusBorder, #3794ff); stroke-width: 2; }
+  .bd-sep { stroke: var(--vscode-widget-border, #666); }
+  .bd-title { fill: var(--vscode-foreground); font-weight: bold; font-size: 14px; }
+  .bd-stereo, .bd-sub, .bd-comp, .bd-muted { fill: var(--vscode-descriptionForeground); }
+  .bd-comp { font-style: italic; }
+  .bd-item, .bd-port-label { fill: var(--vscode-foreground); }
+  .bd-port { stroke: var(--vscode-foreground); stroke-width: 1; }
+  .bd-in { fill: var(--vscode-charts-green, #3fb950); }
+  .bd-out { fill: var(--vscode-charts-blue, #3794ff); }
+  .bd-mermaid { margin-top: 8px; }
+  .bd-mermaid summary { cursor: pointer; color: var(--vscode-descriptionForeground); }
   .capabilities { display: flex; gap: 24px; flex-wrap: wrap; }
   .capability-block { min-width: 260px; }
   .cap-table { border-collapse: collapse; width: 100%; }
@@ -467,6 +501,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   ${resourcesHtml}
   ${imagesHtml}
   ${contentsHtml}
+  ${diagramHtml}
 
   <div class="section">
     <h2 class="section-header" data-section="variables">Variables (<span id="varTotal">${varCount}</span>)</h2>
