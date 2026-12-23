@@ -1,4 +1,18 @@
+import { IMAGE_GROUPS } from "./images";
+import { formatSize, listViewableFiles } from "./archiveFiles";
+import { buildClocks, formatInterval, formatShift } from "./clocks";
+import { formatBaseUnit, formatDisplayUnit } from "./typesUnits";
+import { renderBlockDiagramMermaid, renderBlockDiagramSvg } from "./blockDiagram";
 import { FmuData } from "./fmuParser";
+
+/** A collapsible section; collapsed if it has more than 12 entries. */
+function definitionSection(id: string, title: string, count: number, body: string): string {
+  const collapsed = count > 12;
+  return `<div class="section">
+      <h2 class="section-header${collapsed ? " collapsed" : ""}" data-section="${id}">${title} (${count})</h2>
+      <div class="section-body${collapsed ? " hidden" : ""}" id="${id}">${body}</div>
+    </div>`;
+}
 
 function esc(s: string | undefined): string {
   if (!s) return "";
@@ -140,6 +154,84 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     }
   }
 
+  // Type definitions and unit definitions; collapsed by default if long
+  const typeRows = data.typeDefinitions
+    .map((t) => {
+      const items = (t.items ?? [])
+        .map((i) => `${esc(i.name)} = ${esc(i.value)}${i.description ? ` (${esc(i.description)})` : ""}`)
+        .join("<br>");
+      return `<tr><td class="mono">${esc(t.name)}</td><td>${esc(t.type)}</td><td>${esc(t.quantity)}</td>`
+        + `<td>${esc(t.unit)}${t.displayUnit ? ` <span class="muted">(display: ${esc(t.displayUnit)})</span>` : ""}</td>`
+        + `<td>${esc(t.min)}</td><td>${esc(t.max)}</td><td>${esc(t.nominal)}</td>`
+        + `<td>${items || esc(t.description)}</td></tr>`;
+    })
+    .join("");
+  const typesHtml = data.typeDefinitions.length
+    ? definitionSection("types", "Type Definitions", data.typeDefinitions.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>Type</th><th>Quantity</th><th>Unit</th><th>Min</th><th>Max</th><th>Nominal</th><th>Items / description</th></tr></thead><tbody>${typeRows}</tbody></table>`)
+    : "";
+  const unitRows = data.unitDefinitions
+    .map((u) => `<tr><td class="mono">${esc(u.name)}</td><td>${esc(formatBaseUnit(u.baseUnit))}</td>`
+      + `<td>${(u.displayUnits ?? []).map((d) => esc(formatDisplayUnit(d))).join("<br>")}</td></tr>`)
+    .join("");
+  const unitsHtml = data.unitDefinitions.length
+    ? definitionSection("units", "Units", data.unitDefinitions.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>Base unit (SI)</th><th>Display units (shown value = factor × x + offset)</th></tr></thead><tbody>${unitRows}</tbody></table>`)
+    : "";
+
+  // Log categories: the names an importer can pass to SetDebugLogging
+  const logCategoriesHtml = data.logCategories.length
+    ? definitionSection("logcategories", "Log Categories", data.logCategories.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>Description</th></tr></thead><tbody>${data.logCategories
+          .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.description)}</td></tr>`)
+          .join("")}</tbody></table>`)
+    : "";
+
+  // Clocks (FMI 3.0): each clock with the variables it clocks
+  const clocks = buildClocks(data.variables);
+  const clocksHtml = clocks.length
+    ? definitionSection("clocks", "Clocks", clocks.length,
+        `<table class="def-table"><thead><tr><th>Name</th><th>VRef</th><th>Causality</th><th>Interval variability</th><th>Interval</th><th>Shift</th><th>Priority</th><th>Related clocks</th><th>Clocked variables</th></tr></thead><tbody>${clocks
+          .map((c) => `<tr><td class="mono">${esc(c.name)}</td><td class="mono">${esc(c.valueReference)}</td><td>${esc(c.causality)}</td>`
+            + `<td>${esc(c.attributes.intervalVariability)}</td><td>${esc(formatInterval(c.attributes))}</td><td>${esc(formatShift(c.attributes))}</td>`
+            + `<td>${esc(c.attributes.priority)}</td><td>${c.relatedClocks.map((n) => esc(n)).join(", ")}</td>`
+            + `<td>${c.members.map((m) => `<span class="mono">${esc(m.name)}</span>${m.causality ? ` <span class="muted">(${esc(m.causality)})</span>` : ""}`).join("<br>")}</td></tr>`)
+          .join("")}</tbody></table>`)
+    : "";
+
+  // Source and resource files of the archive: a click opens the file read-only in an editor tab
+  const viewable = listViewableFiles(data.zipEntries, data.zipEntrySizes);
+  const fileTable = (files: { path: string; size: number }[]) =>
+    `<table class="def-table"><thead><tr><th>File</th><th>Size</th></tr></thead><tbody>${files
+      .map((f) => `<tr><td><a href="#" class="file-link mono" data-path="${esc(f.path)}" title="Open read-only">${esc(f.path)}</a></td><td>${formatSize(f.size)}</td></tr>`)
+      .join("")}</tbody></table>`;
+  const sourcesHtml = viewable.sources.length ? definitionSection("sources", "Source Files", viewable.sources.length, fileTable(viewable.sources)) : "";
+  const resourcesHtml = viewable.resources.length ? definitionSection("resources", "Resources", viewable.resources.length, fileTable(viewable.resources)) : "";
+
+  // Images from the FMU, grouped by a drop-down (documentation / icon / other); data: URIs in <img>, so an SVG cannot
+  // execute scripts
+  let imagesHtml = "";
+  if (data.images.length > 0) {
+    const groups = IMAGE_GROUPS.map((g) => ({ ...g, n: data.images.filter((im) => im.group === g.id).length })).filter(
+      (g) => g.n > 0,
+    );
+    const options = [`<option value="all">All (${data.images.length})</option>`]
+      .concat(groups.map((g) => `<option value="${g.id}">${g.label} (${g.n})</option>`))
+      .join("");
+    imagesHtml = `<div class="section">
+      <h2 class="section-header" data-section="images">Images (${data.images.length})</h2>
+      <div class="section-body" id="images">
+        <label class="image-filter">Show <select id="imageGroup">${options}</select></label>
+        <div class="fmu-images">${data.images
+          .map(
+            (im) =>
+              `<figure data-group="${im.group}"><img src="${im.dataUri}" alt="${esc(im.path)}"><figcaption>${esc(im.path)}</figcaption></figure>`,
+          )
+          .join("")}</div>
+      </div>
+    </div>`;
+  }
+
   // Contents — ASCII tree, collapsed by default
   let contentsHtml = "";
   const nonDirEntries = data.zipEntries.filter((e) => !e.endsWith("/"));
@@ -151,6 +243,27 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     </div>`;
   }
 
+  // Block diagram: the FMU as a box with its inputs/outputs as ports; collapsed by default
+  const diagramInfo = {
+    modelName: data.modelName,
+    fmiVersion: data.fmiVersion,
+    interfaces: [
+      data.coSimulation ? "Co-Simulation" : "",
+      data.modelExchange ? "Model Exchange" : "",
+      data.scheduledExecution ? "Scheduled Execution" : "",
+    ].filter(Boolean),
+  };
+  const diagramHtml = data.variables.length
+    ? `<div class="section">
+      <h2 class="section-header collapsed" data-section="blockdiagram">Block Diagram</h2>
+      <div class="section-body hidden" id="blockdiagram">
+        <div class="bd-wrap">${renderBlockDiagramSvg(diagramInfo, data.variables)}</div>
+        <details class="bd-mermaid"><summary>Mermaid source</summary><pre class="file-tree">${esc(renderBlockDiagramMermaid(diagramInfo, data.variables))}</pre></details>
+      </div>
+    </div>`
+    : "";
+
+  const hasDocumentation = data.zipEntries.includes("documentation/index.html");
   const varCount = data.variables.length;
   const formattedTime = formatDateTime(data.generationDateAndTime);
 
@@ -159,7 +272,7 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <style nonce="${nonce}">
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -175,6 +288,13 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   h3 { font-size: 0.95em; margin-bottom: 4px; font-weight: 600; }
   .header { margin-bottom: 20px; }
   .header-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .header-actions { margin-left: auto; display: flex; flex-direction: column; gap: 6px; }
+  .sim-btn {
+    padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
+    background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+    font: inherit;
+  }
+  .sim-btn:hover { background: var(--vscode-button-hoverBackground); }
   .meta { color: var(--vscode-descriptionForeground); font-size: 0.9em; margin-top: 4px; }
   .meta span { margin-right: 16px; }
   .badge {
@@ -184,6 +304,12 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .fmi2 { background: #2d5f9a; color: #fff; }
   .fmi3 { background: #1a8a4a; color: #fff; }
   .section { margin-bottom: 16px; }
+  .image-filter { display: inline-block; margin-bottom: 10px; font-size: 12px; }
+  .image-filter select { margin-left: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, #888); padding: 2px 6px; }
+  .fmu-images { display: flex; flex-wrap: wrap; gap: 16px; }
+  .fmu-images figure { margin: 0; max-width: 100%; }
+  .fmu-images img { max-width: 100%; max-height: 360px; background: #fff; border: 1px solid var(--vscode-panel-border, #888); border-radius: 4px; }
+  .fmu-images figcaption { font-size: 11px; opacity: 0.7; margin-top: 4px; }
   .section-header {
     cursor: pointer; user-select: none; padding: 6px 0;
     border-bottom: 1px solid var(--vscode-widget-border, #444);
@@ -195,6 +321,19 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
   .section-header.collapsed::before { transform: rotate(-90deg); }
   .section-body { padding: 8px 0; }
   .section-body.hidden { display: none; }
+  .bd-wrap { overflow: auto; padding: 4px 0; }
+  .bd-svg { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; max-width: none; }
+  .bd-box { fill: var(--vscode-editor-background); stroke: var(--vscode-focusBorder, #3794ff); stroke-width: 2; }
+  .bd-sep { stroke: var(--vscode-widget-border, #666); }
+  .bd-title { fill: var(--vscode-foreground); font-weight: bold; font-size: 14px; }
+  .bd-stereo, .bd-sub, .bd-comp, .bd-muted { fill: var(--vscode-descriptionForeground); }
+  .bd-comp { font-style: italic; }
+  .bd-item, .bd-port-label { fill: var(--vscode-foreground); }
+  .bd-port { stroke: var(--vscode-foreground); stroke-width: 1; }
+  .bd-in { fill: var(--vscode-charts-green, #3fb950); }
+  .bd-out { fill: var(--vscode-charts-blue, #3794ff); }
+  .bd-mermaid { margin-top: 8px; }
+  .bd-mermaid summary { cursor: pointer; color: var(--vscode-descriptionForeground); }
   .capabilities { display: flex; gap: 24px; flex-wrap: wrap; }
   .capability-block { min-width: 260px; }
   .cap-table { border-collapse: collapse; width: 100%; }
@@ -279,14 +418,29 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .var-table tr:hover td { background: var(--vscode-list-hoverBackground); }
-  .col-name { width: 28%; font-family: var(--vscode-editor-font-family, monospace); }
+  .def-table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+  .def-table th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--vscode-widget-border, #333); }
+  .def-table td { padding: 3px 12px 3px 0; vertical-align: top; }
+  .def-table .mono { font-family: var(--vscode-editor-font-family, monospace); }
+  .file-link { color: var(--vscode-textLink-foreground); text-decoration: none; }
+  .file-link:hover { text-decoration: underline; }
+  .validation-ok { color: var(--vscode-testing-iconPassed, #3fb950); }
+  .validation-problems { margin: 4px 0 0 18px; }
+  .validation-problems li { margin-bottom: 4px; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; }
+  .validation-error { color: var(--vscode-errorForeground, #f85149); white-space: pre-wrap; }
+  .muted { color: var(--vscode-descriptionForeground); }
+  .unit-inherited { font-style: italic; color: var(--vscode-descriptionForeground); }
+  .col-name { width: 18%; font-family: var(--vscode-editor-font-family, monospace); }
   .col-type { width: 10%; }
-  .col-vr { width: 8%; font-family: var(--vscode-editor-font-family, monospace); }
-  .col-caus { width: 12%; }
-  .col-var { width: 10%; }
-  .col-start { width: 10%; }
-  .col-unit { width: 7%; }
-  .col-desc { width: 15%; }
+  .col-dtype { width: 9%; }
+  .col-vr { width: 6%; font-family: var(--vscode-editor-font-family, monospace); }
+  .col-caus { width: 10%; }
+  .col-var { width: 9%; }
+  .col-init { width: 7%; }
+  .col-start { width: 8%; }
+  .col-range { width: 8%; }
+  .col-unit { width: 6%; }
+  .col-desc { width: 9%; }
   .copyable { cursor: pointer; }
   .copyable:hover { color: var(--vscode-textLink-foreground); text-decoration: underline; }
   .copy-toast {
@@ -306,6 +460,11 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
     <div class="header-row">
       <h1>${esc(data.modelName)}</h1>
       ${versionBadge}
+      <div class="header-actions">
+        ${hasDocumentation ? `<button id="openDocumentation" class="sim-btn" title="Show documentation/index.html in the Simple Browser of VS Code (default browser if that fails)">&#127760; Open Documentation</button>` : ""}
+        <button id="validate" class="sim-btn" title="Check the modelDescription.xml with FMPy (needs fmpy in fmiviewer.pythonPath; no binary is run)">&#10003; Validate</button>
+        <button id="openSimulation" class="sim-btn">&#9654; Open Simulation</button>
+      </div>
     </div>
     ${data.description ? `<div class="meta"><span>${esc(data.description)}</span></div>` : ""}
     <div class="meta">
@@ -329,8 +488,20 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 
   ${data.platforms.length > 0 ? `<div class="section"><h2 class="section-header" data-section="platforms">Platforms (${data.platforms.length})</h2><div class="section-body" id="platforms">${platformsHtml}</div></div>` : ""}
 
+  <div class="section" id="validationSection" hidden>
+    <h2 class="section-header" data-section="validationBody">Validation</h2>
+    <div class="section-body" id="validationBody"><div id="validationResult"></div></div>
+  </div>
   ${experimentHtml}
+  ${typesHtml}
+  ${unitsHtml}
+  ${logCategoriesHtml}
+  ${clocksHtml}
+  ${sourcesHtml}
+  ${resourcesHtml}
+  ${imagesHtml}
   ${contentsHtml}
+  ${diagramHtml}
 
   <div class="section">
     <h2 class="section-header" data-section="variables">Variables (<span id="varTotal">${varCount}</span>)</h2>
@@ -370,10 +541,13 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
             <tr>
               <th class="col-name" data-sort="n">Name <span class="sort-arrow"></span></th>
               <th class="col-type" data-sort="t">Type <span class="sort-arrow"></span></th>
+              <th class="col-dtype" data-sort="dt">Declared Type <span class="sort-arrow"></span></th>
               <th class="col-vr" data-sort="vr">VRef <span class="sort-arrow"></span></th>
               <th class="col-caus" data-sort="c">Causality <span class="sort-arrow"></span></th>
               <th class="col-var" data-sort="va">Variability <span class="sort-arrow"></span></th>
+              <th class="col-init" data-sort="ini" title="initial: how the FMU initializes the variable (exact, approx, calculated)">Initial <span class="sort-arrow"></span></th>
               <th class="col-start" data-sort="s">Start <span class="sort-arrow"></span></th>
+              <th class="col-range" data-sort="rg" title="min … max">Range <span class="sort-arrow"></span></th>
               <th class="col-unit" data-sort="u">Unit <span class="sort-arrow"></span></th>
               <th class="col-desc" data-sort="d">Description <span class="sort-arrow"></span></th>
             </tr>
@@ -388,6 +562,40 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
 
 <script nonce="${nonce}">
 (function() {
+  var vscodeApi = acquireVsCodeApi();
+  document.getElementById('openSimulation').addEventListener('click', function() {
+    vscodeApi.postMessage({ type: 'openSimulation' });
+  });
+  document.querySelectorAll('.file-link').forEach(function(a) {
+    a.addEventListener('click', function(ev) {
+      ev.preventDefault();
+      vscodeApi.postMessage({ type: 'openFile', path: a.dataset.path });
+    });
+  });
+  var validateButton = document.getElementById('validate');
+  validateButton.addEventListener('click', function() {
+    var section = document.getElementById('validationSection');
+    var result = document.getElementById('validationResult');
+    section.hidden = false;
+    result.className = '';
+    result.textContent = 'Validating with FMPy ...';
+    validateButton.disabled = true;
+    vscodeApi.postMessage({ type: 'validate' });
+  });
+  var openDocumentation = document.getElementById('openDocumentation');
+  if (openDocumentation) {
+    openDocumentation.addEventListener('click', function() {
+      vscodeApi.postMessage({ type: 'openDocumentation' });
+    });
+  }
+  var imageGroup = document.getElementById('imageGroup');
+  if (imageGroup) {
+    imageGroup.addEventListener('change', function() {
+      document.querySelectorAll('.fmu-images figure').forEach(function(f) {
+        f.style.display = (imageGroup.value === 'all' || f.dataset.group === imageGroup.value) ? '' : 'none';
+      });
+    });
+  }
   var ALL_VARS = [];
   var filtered = [];
   var sortKey = null;
@@ -458,12 +666,15 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       var tr = document.createElement('tr');
       tr.innerHTML =
           '<td class="col-name copyable" title="Click to copy" data-copy="' + e(v.n) + '">' + e(v.n) + '</td>'
-        + '<td class="col-type">' + e(v.t) + '</td>'
+        + '<td class="col-type"' + (v.sht ? ' title="' + e(v.sht) + '"' : '') + '>' + e(v.t) + (v.sh ? '[' + e(v.sh) + ']' : '') + '</td>'
+        + '<td class="col-dtype" title="' + e(v.dt) + '">' + e(v.dt) + '</td>'
         + '<td class="col-vr copyable" title="Click to copy" data-copy="' + e(v.vr) + '">' + e(v.vr) + '</td>'
         + '<td class="col-caus" title="' + e(v.c) + '">' + causalityIcon(v.c) + ' ' + e(v.c) + '</td>'
         + '<td class="col-var">' + e(v.va) + '</td>'
+        + '<td class="col-init">' + e(v.ini) + '</td>'
         + '<td class="col-start">' + e(v.s) + '</td>'
-        + '<td class="col-unit">' + e(v.u) + '</td>'
+        + '<td class="col-range' + (v.rgi ? ' unit-inherited' : '') + '"' + (v.rgi ? ' title="Range of the declared type ' + e(v.dt) + '"' : '') + '>' + e(v.rg) + '</td>'
+        + '<td class="col-unit' + (v.ui ? ' unit-inherited' : '') + '"' + (v.ui ? ' title="Unit of the declared type ' + e(v.dt) + '"' : '') + '>' + e(v.u) + '</td>'
         + '<td class="col-desc" title="' + e(v.d) + '">' + e(v.d) + '</td>';
       frag.appendChild(tr);
     }
@@ -612,6 +823,30 @@ export function generateWebviewHtml(data: FmuData, nonce: string): string {
       if (msg.done) dataComplete = true;
       totalEl.textContent = String(msg.total);
       applyFilter();
+    } else if (msg.type === 'validation') {
+      var box = document.getElementById('validationResult');
+      document.getElementById('validate').disabled = false;
+      box.textContent = '';
+      if (msg.error) {
+        box.className = 'validation-error';
+        box.textContent = msg.error;
+      } else if (msg.problems.length === 0) {
+        box.className = 'validation-ok';
+        box.textContent = '\u2713 No problems found in modelDescription.xml' + (msg.fmpyVersion ? ' (FMPy ' + msg.fmpyVersion + ')' : '') + '.';
+      } else {
+        box.className = '';
+        var head = document.createElement('div');
+        head.textContent = msg.problems.length + (msg.problems.length === 1 ? ' problem' : ' problems') + ' found' + (msg.fmpyVersion ? ' (FMPy ' + msg.fmpyVersion + ')' : '') + ':';
+        var list = document.createElement('ul');
+        list.className = 'validation-problems';
+        msg.problems.forEach(function(p) {
+          var li = document.createElement('li');
+          li.textContent = p;
+          list.appendChild(li);
+        });
+        box.appendChild(head);
+        box.appendChild(list);
+      }
     }
   });
 })();

@@ -4,3 +4,6 @@ out/
 .vscode/
 sample_fmus/
 test/fixtures/
+build/
+media/plotly.min.js
+__pycache__/
